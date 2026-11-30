@@ -169,6 +169,8 @@ export type Organisation = Audited & {
   excluded: boolean
   exclusionReason: string | null
   excludedAt: string | null
+  outreachStoppedAt?: string | null
+  outreachStoppedReason?: string | null
   parent?: { id: string; name: string } | null
   tags?: TagRef[]
   custom?: CustomValues
@@ -613,4 +615,24 @@ export type ManageInfo = {
   status: "confirmed" | "cancelled"
   meetingUrl: string | null
   canChange: boolean
+}
+
+// ---------------------------------------------------------------- Outreach (lemlist)
+
+export type OutreachSendView = { id: string; status: "queued" | "pushed" | "failed" | "paused"; error: string | null; template: string; email: string; pushedAt: string | null; createdAt: string }
+export type OutreachEventView = { id: string; type: string; label: string; step: number | null; email: string | null; at: string; outcome: string | null; status: string }
+export type BrandOutreach = { openLead: { id: string; stage: string; lane: string | null } | null; sends: OutreachSendView[]; events: OutreachEventView[] }
+
+export type OutreachStatus = {
+  configured: { apiKey: boolean; webhookSecret: boolean; webhookUrl: string | null }
+  keyHint: string | null
+  team: { name: string; users: { userId: string; name: string; email: string }[] } | null
+  connectionError: string | null
+  sender: { userId: string; name: string; email: string } | null
+  hook: { id: string; targetUrl: string; createdAt: string } | null
+  paused: { paused: boolean; at: string; by: string; reason?: string | null } | null
+  auto: { on: boolean; at: string | null; by: string | null }
+  campaigns: { id: string; name: string; lemlistCampaignId: string; state: string; createdAt: string }[]
+  sends: Record<string, number>
+  recentEvents: { id: string; type: string; label: string; email: string | null; status: string; outcome: string | null; receivedAt: string; brand: { id: string; name: string } | null }[]
 }

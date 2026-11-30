@@ -1,10 +1,11 @@
-import { CircleAlert, Play } from "lucide-react"
+import { CircleAlert, Play, Send } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 
 import { ListToolbar, NoMatches, useListControls } from "@/components/common/list-toolbar"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { api, useApi } from "@/lib/api"
 import { dateLabel, plural } from "@/lib/format"
 import { personName, useRecordOptions } from "@/lib/records"
@@ -42,6 +43,9 @@ export function LeadsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState<BulkMove | null>(null)
   const [refused, setRefused] = useState<{ name: string; message: string }[]>([])
+  const [refusedWhat, setRefusedWhat] = useState("moved")
+  const [sending, setSending] = useState(false)
+  const [sendBusy, setSendBusy] = useState(false)
   const [opening, setOpening] = useState(false)
 
   const all = useMemo(() => leads.data ?? [], [leads.data])
@@ -75,10 +79,13 @@ export function LeadsPage() {
 
   const parkedOnly = shown.length > 0 && shown.every((l) => l.lane === "parked")
   const bulkMoves = can("leads.move_target") ? (tab?.key === "lanes" && parkedOnly ? BULK.parked : (BULK[tab?.key ?? ""] ?? [])) : []
+  // Target leads can also be sent to lemlist together: each goes into the campaign of its own email template.
+  const canSend = tab?.key === "target" && can("outreach.approve_batch")
+  const ticking = bulkMoves.length > 0 || canSend
   const visibleSelected = shown.filter((l) => selected.has(l.id))
   const allTicked = shown.length > 0 && visibleSelected.length === shown.length
   const showRec = tab?.key === "register" || tab?.key === "target"
-  const cols = `${bulkMoves.length ? "28px " : ""}minmax(0,1.6fr) minmax(0,1.2fr) minmax(0,1.3fr) ${showRec ? "minmax(0,1.3fr) " : ""}minmax(0,1.2fr) 110px minmax(0,1.6fr)`
+  const cols = `${ticking ? "28px " : ""}minmax(0,1.6fr) minmax(0,1.2fr) minmax(0,1.3fr) ${showRec ? "minmax(0,1.3fr) " : ""}minmax(0,1.2fr) 110px minmax(0,1.6fr)`
 
   const pickTab = (key: string) => {
     setSelected(new Set())
@@ -129,9 +136,14 @@ export function LeadsPage() {
       </div>
 
       <ListToolbar toolbar={toolbar}>
+        {visibleSelected.length > 0 && canSend && (
+          <Button size="sm" onClick={() => setSending(true)}>
+            <Send /> Send to lemlist ({visibleSelected.length})
+          </Button>
+        )}
         {visibleSelected.length > 0 &&
           bulkMoves.map((m) => (
-            <Button key={m.key} size="sm" variant={m.ends ? "outline" : "default"} className={cn(m.ends && "text-destructive")} onClick={() => setBulk(m)}>
+            <Button key={m.key} size="sm" variant={m.ends || canSend ? "outline" : "default"} className={cn(m.ends && "text-destructive")} onClick={() => setBulk(m)}>
               {m.label} ({visibleSelected.length})
             </Button>
           ))}
@@ -139,7 +151,7 @@ export function LeadsPage() {
 
       {refused.length > 0 && (
         <div className="flex flex-col gap-1 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
-          <span className="font-medium">{plural(refused.length, "lead")} not moved:</span>
+          <span className="font-medium">{plural(refused.length, "lead")} not {refusedWhat}:</span>
           {refused.map((r) => (
             <span key={r.name} className="flex items-start gap-1.5 text-xs">
               <CircleAlert className="mt-0.5 size-3 shrink-0 text-destructive" />
@@ -162,7 +174,7 @@ export function LeadsPage() {
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
           <div className="grid items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: cols }}>
-            {bulkMoves.length > 0 && <Checkbox checked={allTicked ? true : visibleSelected.length ? "indeterminate" : false} onCheckedChange={(v) => setSelected(v === true ? new Set(shown.map((l) => l.id)) : new Set())} aria-label="Tick all" />}
+            {ticking && <Checkbox checked={allTicked ? true : visibleSelected.length ? "indeterminate" : false} onCheckedChange={(v) => setSelected(v === true ? new Set(shown.map((l) => l.id)) : new Set())} aria-label="Tick all" />}
             <span>Brand</span>
             <span>Organisation</span>
             <span>Stage</span>
@@ -174,7 +186,7 @@ export function LeadsPage() {
           <ul className="divide-y">
             {shown.map((l) => (
               <li key={l.id} className="grid items-center gap-3 px-4 py-2.5 hover:bg-muted/30" style={{ gridTemplateColumns: cols }}>
-                {bulkMoves.length > 0 && (
+                {ticking && (
                   <Checkbox
                     checked={selected.has(l.id)}
                     onCheckedChange={(v) =>
@@ -216,6 +228,53 @@ export function LeadsPage() {
         </div>
       )}
 
+      {sending && (
+        <Dialog open onOpenChange={(o) => !o && !sendBusy && setSending(false)}>
+          <DialogContent className="sm:max-w-[480px]">
+            <DialogHeader>
+              <DialogTitle>Send {plural(visibleSelected.length, "lead")} to lemlist</DialogTitle>
+              <DialogDescription>
+                Each lead goes into the lemlist campaign for its email template (picked by the template matrix), so leads with the same template go into the same campaign. Leads already sent are skipped; leads that can't go yet are listed with the reason.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" disabled={sendBusy} onClick={() => setSending(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={sendBusy}
+                onClick={async () => {
+                  setSendBusy(true)
+                  try {
+                    const r = await attempt(
+                      () => api.post<{ queued: number; already: number; refused: number; campaigns: Record<string, number>; results: { leadId: string; ok: boolean; message: string }[] }>("/outreach/push", { leadIds: visibleSelected.map((l) => l.id) }),
+                      (x) =>
+                        [
+                          x.queued ? `${plural(x.queued, "lead")} queued for lemlist (${Object.entries(x.campaigns).map(([c, n]) => `${n} → ${c}`).join("; ")}).` : "",
+                          x.already ? `${x.already} already sent.` : "",
+                          x.refused ? `${x.refused} not sent.` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || "Nothing to send.",
+                    )
+                    if (!r) return
+                    setRefusedWhat("sent")
+                    setRefused(r.results.filter((x) => !x.ok).map((x) => ({ name: all.find((l) => l.id === x.leadId)?.brand.name ?? x.leadId, message: x.message })))
+                    setSelected(new Set())
+                    setSending(false)
+                    void leads.reload()
+                  } finally {
+                    setSendBusy(false)
+                  }
+                }}
+              >
+                <Send /> Send
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {bulk && (
         <MoveDialog
           open
@@ -235,6 +294,7 @@ export function LeadsPage() {
               (x) => (x.refused ? `${plural(x.moved, "lead")} moved, ${x.refused} not moved.` : `${plural(x.moved, "lead")} moved to ${bulk.to}.`),
             )
             if (!r) return false
+            setRefusedWhat("moved")
             setRefused(r.results.filter((x) => !x.ok).map((x) => ({ name: all.find((l) => l.id === x.id)?.brand.name ?? x.id, message: x.message })))
             setSelected(new Set())
             setBulk(null)

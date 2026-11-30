@@ -11,6 +11,7 @@ import { GatesSection } from "./gates"
 import { JobsSection } from "./jobs"
 import { ListsSection } from "./lists"
 import { RolesSection } from "./roles"
+import { OutreachSection } from "./outreach"
 import { TemplateMatrixSection } from "./template-matrix"
 import { TemplatesSection } from "./templates"
 import { UsersSection } from "./users"
@@ -28,6 +29,7 @@ const SECTIONS = [
   { key: "facts", title: "Facts", Section: FactsSection },
   { key: "templates", title: "Email templates", Section: TemplatesSection },
   { key: "matrix", title: "Template matrix", Section: TemplateMatrixSection },
+  { key: "outreach", title: "Outreach (lemlist)", Section: OutreachSection },
   { key: "jobs", title: "Jobs", Section: JobsSection },
   { key: "log", title: "Change log", Section: ChangeLogSection, permission: "audit.view" },
 ]

@@ -1,14 +1,17 @@
-import { TriangleAlert } from "lucide-react"
+import { Send, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
 import { EmailPreview } from "@/components/common/email-preview"
-import { useApi } from "@/lib/api"
+import { Chip } from "@/components/common/chip"
+import { TONES } from "@/components/common/tones"
+import { Button } from "@/components/ui/button"
+import { api, useApi } from "@/lib/api"
 import { useSession } from "@/lib/session"
-import type { BrandTemplates, TemplateKind } from "@/lib/types"
+import type { BrandOutreach, BrandTemplates, TemplateKind } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-import { LoadError, Loading } from "../settings/shared"
+import { attempt, LoadError, Loading, useBusy } from "../settings/shared"
 import { Card } from "./shared"
 
 // What this brand would get: which outreach and booking templates (and why, from the template matrix), and every
@@ -20,6 +23,8 @@ export function BrandEmails({ brandId }: { brandId: string }) {
   const { can } = useSession()
   const data = useApi<BrandTemplates>(`/templates/brands/${brandId}`)
   const [kind, setKind] = useState<TemplateKind>("sequence")
+  const outreach = useApi<BrandOutreach>(`/outreach/brands/${brandId}`)
+  const [busy, run] = useBusy()
   if (data.error) return <LoadError message={data.error} retry={data.reload} />
   if (!data.data) return <Loading />
   const d = data.data
@@ -33,6 +38,7 @@ export function BrandEmails({ brandId }: { brandId: string }) {
           </button>
         ))}
       </div>
+      {outreach.data && <OutreachCard o={outreach.data} canSend={can("outreach.approve_batch")} busy={busy} onSend={async (leadId) => (await run(() => attempt(() => api.post(`/outreach/leads/${leadId}/push`), "Queued for lemlist. It's added in a few seconds."))) && outreach.reload()} />}
       <Card title={r.template ? `${TITLE[kind]}: ${r.template.name} · version ${r.version}` : `${TITLE[kind]}: no template`}>
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
@@ -57,5 +63,58 @@ export function BrandEmails({ brandId }: { brandId: string }) {
         </div>
       </Card>
     </div>
+  )
+}
+
+const SEND_STATUS = {
+  queued: { tone: TONES.BLUE, label: "Queued" },
+  pushed: { tone: TONES.GREEN, label: "In lemlist" },
+  failed: { tone: TONES.RED, label: "Not sent" },
+  paused: { tone: TONES.AMBER, label: "Paused" },
+} as const
+
+/** What was sent to lemlist for this brand, and every event lemlist sent back: the brand's outreach timeline. */
+function OutreachCard({ o, canSend, busy, onSend }: { o: BrandOutreach; canSend: boolean; busy: boolean; onSend: (leadId: string) => void }) {
+  const current = o.sends[0]
+  const atTarget = o.openLead?.stage === "target" && !o.openLead.lane
+  const canPush = canSend && atTarget && o.openLead && (!current || current.status === "failed")
+  return (
+    <Card title="Outreach (lemlist)">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            {current ? (
+              <>
+                <Chip tone={SEND_STATUS[current.status].tone}>{SEND_STATUS[current.status].label}</Chip> {current.template} to {current.email}
+                {current.pushedAt ? ` · ${new Date(current.pushedAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}
+                {current.error && <span className="block text-destructive">{current.error}</span>}
+              </>
+            ) : atTarget ? (
+              "Not sent yet. Sending adds the main contact to lemlist with the wording below."
+            ) : (
+              "Only a lead at Target can be sent to lemlist."
+            )}
+          </p>
+          {canPush && o.openLead && (
+            <Button size="sm" disabled={busy} onClick={() => onSend(o.openLead!.id)}>
+              <Send /> {current?.status === "failed" ? "Try again" : "Send to lemlist"}
+            </Button>
+          )}
+        </div>
+        {o.events.length > 0 && (
+          <ol className="flex flex-col gap-1.5 border-l pl-4">
+            {o.events.map((e) => (
+              <li key={e.id} className="relative text-sm">
+                <span className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-primary/60" />
+                <span className="font-medium">{e.label}</span>
+                {e.step ? <span className="text-muted-foreground"> · email {e.step}</span> : null}
+                <span className="text-muted-foreground"> · {new Date(e.at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
+                {e.outcome && <span className="block text-xs text-muted-foreground">{e.outcome}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </Card>
   )
 }

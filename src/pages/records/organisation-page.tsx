@@ -1,9 +1,10 @@
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Plus } from "lucide-react"
+import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, MailX, MailCheck, Pencil, Plus } from "lucide-react"
 import { useState } from "react"
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom"
 
 import { Chip } from "@/components/common/chip"
 import { MoreMenu } from "@/components/common/more-menu"
+import { NotePanel } from "@/components/common/panels"
 import { MUTED, RED } from "@/components/common/tones"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -97,11 +98,40 @@ export function OrganisationPage() {
                 <Pencil /> Edit
               </Button>
             )}
-            {can("records.archive") && (
+            {(can("records.archive") || can("outreach.approve_batch")) && (
               <MoreMenu
                 label="More options for this organisation"
                 actions={[
-                  c.archived
+                  can("outreach.approve_batch") &&
+                    (c.outreachStoppedAt
+                      ? {
+                          label: "Allow outreach again",
+                          icon: MailCheck,
+                          onSelect: async () => {
+                            if (await attempt(() => api.post(`/outreach/organisations/${c.id}/stop`, { stop: false }), "Outreach allowed again. Leads paused in lemlist stay paused until you resume them there.")) refresh()
+                          },
+                        }
+                      : {
+                          label: "Stop outreach",
+                          icon: MailX,
+                          destructive: true,
+                          panel: (close) => (
+                            <NotePanel
+                              title={`Stop outreach to ${c.name}?`}
+                              placeholder="Why? (e.g. they asked us to stop)"
+                              confirm="Stop outreach"
+                              destructive
+                              required
+                              close={close}
+                              onConfirm={async (reason) => {
+                                if (await attempt(() => api.post(`/outreach/organisations/${c.id}/stop`, { stop: true, reason }), `Outreach to ${c.name} stopped. Its leads are being paused in lemlist.`)) refresh()
+                              }}
+                            />
+                          ),
+                        }),
+                  !can("records.archive")
+                    ? false
+                    : c.archived
                     ? {
                         label: "Restore organisation",
                         icon: ArchiveRestore,
@@ -137,6 +167,12 @@ export function OrganisationPage() {
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
           <span className="font-medium">Excluded{c.excludedAt ? ` since ${dateLabel(c.excludedAt)}` : ""}.</span> Don't approach this organisation or its brands and people.
           {c.exclusionReason && <span className="text-muted-foreground"> Why: {c.exclusionReason}</span>}
+        </p>
+      )}
+      {c.outreachStoppedAt && (
+        <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
+          <span className="font-medium">Outreach stopped since {dateLabel(c.outreachStoppedAt)}.</span> Its leads are paused in lemlist and nothing new is sent.
+          {c.outreachStoppedReason && <span className="text-muted-foreground"> Why: {c.outreachStoppedReason}</span>}
         </p>
       )}
       {!c.excluded && c.parent?.excluded && (
