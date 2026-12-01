@@ -97,6 +97,24 @@ export function OutreachSection() {
             {d.auto.on && d.paused && <p className="text-sm text-[#b54708]">All outreach is paused, so nothing goes out until it's resumed.</p>}
           </Group>
 
+          <Group title="After a reply" hint="lemlist stops a lead's sequence as soon as they reply. Mark the reply on the lead (Reply: Interested / Not now / Not interested) or in lemlist (Interested / Not interested): lemlist's marks come back through the webhook. Interested moves the lead to Warm; any other outcome, and a call booked on the booking page, stops the lead's lemlist emails.">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <Switch
+                checked={d.bookingAuto.on}
+                disabled={busy || !canControl}
+                aria-label="Send the booking emails"
+                onCheckedChange={async (on) => (await run(() => attempt(() => api.post("/outreach/auto", { on, which: "booking" }), on ? "Interested replies will now get the booking emails through lemlist." : "Booking emails won't go out by themselves."))) && s.reload()}
+              />
+              <span>Send the booking emails when a reply is marked Interested: {d.bookingAuto.on ? "On" : "Off"}</span>
+              {d.bookingAuto.by && d.bookingAuto.at && (
+                <span className="text-muted-foreground">
+                  · turned {d.bookingAuto.on ? "on" : "off"} by {d.bookingAuto.by} on {dateLabel(d.bookingAuto.at)}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">They go 5 minutes after the lead reaches Warm, from a separate campaign per booking template ("[ATM CRM] Booking · …"): the booking email, then the reminder. The booking template comes from Template matrix → Booking emails.</p>
+          </Group>
+
           <Group title="Pause all outreach" hint="Pauses every ATM campaign in lemlist and stops new leads going out. To stop one company, use ⋯ → Stop outreach on the organisation.">
             {d.paused ? (
               <div className="flex flex-wrap items-center gap-3">

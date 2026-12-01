@@ -412,7 +412,7 @@ export type FactVersion = {
   refreshDue: string
   stale: boolean
   status: "entered" | "verified" | "rejected"
-  origin: "manual" | "import"
+  origin: "manual" | "import" | "brand"
   note: string
   dossier: { id: string; title: string; archived: boolean } | null
   enteredBy: string
@@ -619,7 +619,7 @@ export type ManageInfo = {
 
 // ---------------------------------------------------------------- Outreach (lemlist)
 
-export type OutreachSendView = { id: string; status: "queued" | "pushed" | "failed" | "paused"; error: string | null; template: string; email: string; pushedAt: string | null; createdAt: string }
+export type OutreachSendView = { id: string; kind: "sequence" | "booking"; status: "queued" | "pushed" | "failed" | "paused"; error: string | null; template: string; email: string; pushedAt: string | null; createdAt: string }
 export type OutreachEventView = { id: string; type: string; label: string; step: number | null; email: string | null; at: string; outcome: string | null; status: string }
 export type BrandOutreach = { openLead: { id: string; stage: string; lane: string | null } | null; sends: OutreachSendView[]; events: OutreachEventView[] }
 
@@ -632,6 +632,7 @@ export type OutreachStatus = {
   hook: { id: string; targetUrl: string; createdAt: string } | null
   paused: { paused: boolean; at: string; by: string; reason?: string | null } | null
   auto: { on: boolean; at: string | null; by: string | null }
+  bookingAuto: { on: boolean; at: string | null; by: string | null }
   campaigns: { id: string; name: string; lemlistCampaignId: string; state: string; createdAt: string }[]
   sends: Record<string, number>
   recentEvents: { id: string; type: string; label: string; email: string | null; status: string; outcome: string | null; receivedAt: string; brand: { id: string; name: string } | null }[]

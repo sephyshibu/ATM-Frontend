@@ -192,7 +192,7 @@ function FactRow({ field: f, canEnter, canVerify, canReject, onEdit, onVerify, o
                 {c.dossier ? ` · from ${c.dossier.title}${c.dossier.archived ? " (archived)" : ""}` : ""}
               </span>
               <span className="text-xs text-muted-foreground">
-                {c.origin === "import" ? "Imported" : "Entered"} by {c.enteredBy} · {dateLabel(c.enteredAt)}
+                {c.origin === "import" ? "Imported" : c.origin === "brand" ? "From the brand's details" : "Entered"} by {c.enteredBy} · {dateLabel(c.enteredAt)}
                 {c.status === "verified" && c.verifiedBy ? ` · checked by ${c.verifiedBy} · ${dateLabel(c.verifiedAt!)}` : ""}
               </span>
               {c.status === "rejected" && c.rejectReason && (

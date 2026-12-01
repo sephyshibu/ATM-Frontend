@@ -38,7 +38,7 @@ export function BrandEmails({ brandId }: { brandId: string }) {
           </button>
         ))}
       </div>
-      {outreach.data && <OutreachCard o={outreach.data} canSend={can("outreach.approve_batch")} busy={busy} onSend={async (leadId) => (await run(() => attempt(() => api.post(`/outreach/leads/${leadId}/push`), "Queued for lemlist. It's added in a few seconds."))) && outreach.reload()} />}
+      {outreach.data && <OutreachCard key={kind} kind={kind} o={outreach.data} canSend={can("outreach.approve_batch")} busy={busy} onSend={async (leadId) => (await run(() => attempt(() => api.post(`/outreach/leads/${leadId}/push`, { kind }), "Queued for lemlist. It's added in a few seconds."))) && outreach.reload()} />}
       <Card title={r.template ? `${TITLE[kind]}: ${r.template.name} · version ${r.version}` : `${TITLE[kind]}: no template`}>
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
@@ -74,12 +74,13 @@ const SEND_STATUS = {
 } as const
 
 /** What was sent to lemlist for this brand, and every event lemlist sent back: the brand's outreach timeline. */
-function OutreachCard({ o, canSend, busy, onSend }: { o: BrandOutreach; canSend: boolean; busy: boolean; onSend: (leadId: string) => void }) {
-  const current = o.sends[0]
-  const atTarget = o.openLead?.stage === "target" && !o.openLead.lane
+function OutreachCard({ kind, o, canSend, busy, onSend }: { kind: TemplateKind; o: BrandOutreach; canSend: boolean; busy: boolean; onSend: (leadId: string) => void }) {
+  const current = o.sends.find((s) => (s.kind ?? "sequence") === kind)
+  const booking = kind === "booking"
+  const atTarget = o.openLead?.stage === (booking ? "warm" : "target") && !o.openLead.lane
   const canPush = canSend && atTarget && o.openLead && (!current || current.status === "failed")
   return (
-    <Card title="Outreach (lemlist)">
+    <Card title={booking ? "Booking emails (lemlist)" : "Outreach (lemlist)"}>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
@@ -90,14 +91,16 @@ function OutreachCard({ o, canSend, busy, onSend }: { o: BrandOutreach; canSend:
                 {current.error && <span className="block text-destructive">{current.error}</span>}
               </>
             ) : atTarget ? (
-              "Not sent yet. Sending adds the main contact to lemlist with the wording below."
+              booking ? "Not sent yet. The reply was marked Interested: sending adds the contact to the booking campaign with the wording below." : "Not sent yet. Sending adds the main contact to lemlist with the wording below."
+            ) : booking ? (
+              "The booking emails go once a reply is marked Interested (the lead is at Warm)."
             ) : (
               "Only a lead at Target can be sent to lemlist."
             )}
           </p>
           {canPush && o.openLead && (
             <Button size="sm" disabled={busy} onClick={() => onSend(o.openLead!.id)}>
-              <Send /> {current?.status === "failed" ? "Try again" : "Send to lemlist"}
+              <Send /> {current?.status === "failed" ? "Try again" : booking ? "Send the booking emails" : "Send to lemlist"}
             </Button>
           )}
         </div>
