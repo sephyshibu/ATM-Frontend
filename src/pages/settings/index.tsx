@@ -6,12 +6,14 @@ import { useSession } from "@/lib/session"
 import { ChangeLogSection } from "./change-log"
 import { ConfigSection } from "./config"
 import { FieldsSection } from "./fields"
+import { FormsSection } from "./forms"
 import { FactsSection } from "./facts"
 import { GatesSection } from "./gates"
 import { JobsSection } from "./jobs"
 import { ListsSection } from "./lists"
 import { RolesSection } from "./roles"
 import { OutreachSection } from "./outreach"
+import { PipelinesSection } from "./pipelines"
 import { TemplateMatrixSection } from "./template-matrix"
 import { TemplatesSection } from "./templates"
 import { UsersSection } from "./users"
@@ -27,6 +29,8 @@ const SECTIONS = [
   { key: "fields", title: "Fields", Section: FieldsSection },
   { key: "gates", title: "Gates", Section: GatesSection },
   { key: "facts", title: "Facts", Section: FactsSection },
+  { key: "pipelines", title: "Pipelines", Section: PipelinesSection },
+  { key: "forms", title: "Forms", Section: FormsSection },
   { key: "templates", title: "Email templates", Section: TemplatesSection },
   { key: "matrix", title: "Template matrix", Section: TemplateMatrixSection },
   { key: "outreach", title: "Outreach (lemlist)", Section: OutreachSection },

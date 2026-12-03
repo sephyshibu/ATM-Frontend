@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import type { Journey, RecordOptions } from "@/lib/types"
+import type { Journey, PipelineChoice, RecordOptions } from "@/lib/types"
 
 // Pieces the lead screens share: the stage chip, and the small forms a move, an override or an undo needs.
 
@@ -34,7 +34,7 @@ export function FlagChips({ labels }: { labels: string[] }) {
 
 const today = () => new Date().toISOString().slice(0, 10)
 
-export type MoveInput = { reasonCode?: string; reason?: string; until?: string; overrideReasonCode?: string; overrideReason?: string }
+export type MoveInput = { reasonCode?: string; reason?: string; until?: string; overrideReasonCode?: string; overrideReason?: string; pipelineId?: string }
 
 /** What a move needs before it goes: a reason from a list, a written reason, a date. */
 export function MoveDialog({
@@ -51,6 +51,8 @@ export function MoveDialog({
   count,
   recommendation,
   bulkOverride,
+  pipelines,
+  incomplete,
   onClose,
   onConfirm,
 }: {
@@ -70,6 +72,10 @@ export function MoveDialog({
   recommendation?: { label: string; reasons: string[]; override: boolean } | null
   /** Bulk: some leads go against their recommendation; the override reason is used for those. */
   bulkOverride?: number
+  /** Move to Target: the live pipelines to choose from (default first). */
+  pipelines?: PipelineChoice[]
+  /** The pipeline stage isn't finished: moving on is an override (reason + one line). */
+  incomplete?: string[]
 
   onClose: () => void
   onConfirm: (input: MoveInput) => Promise<boolean>
@@ -80,10 +86,12 @@ export function MoveDialog({
   const [busy, setBusy] = useState(false)
   const [overrideCode, setOverrideCode] = useState("")
   const [overrideReason, setOverrideReason] = useState("")
-  const needsOverride = !!recommendation?.override || !!bulkOverride
+  const [pipelineId, setPipelineId] = useState("")
+  const pickedPipeline = pipelineId || pipelines?.[0]?.id || ""
+  const needsOverride = !!recommendation?.override || !!bulkOverride || !!incomplete?.length
   const overrideReasons = (options?.lists.override_reason ?? []).filter((r) => !r.retired)
   const reasons = reasonList ? (options?.lists[reasonList as keyof RecordOptions["lists"]] ?? []).filter((r) => !r.retired) : []
-  const missing = (reasonList && !reasonCode) || (reasonRequired && !reason.trim()) || (untilRequired && !until) || (needsOverride && (!overrideCode || !overrideReason.trim()))
+  const missing = (reasonList && !reasonCode) || (reasonRequired && !reason.trim()) || (untilRequired && !until) || (needsOverride && (!overrideCode || !overrideReason.trim())) || (pipelines && !pickedPipeline)
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-[460px]">
@@ -101,9 +109,13 @@ export function MoveDialog({
           {needsOverride && (
             <div className="flex flex-col gap-2 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2">
               <p className="text-xs text-[#93370d]">
-                {bulkOverride
-                  ? `${bulkOverride} of these leads aren't recommended for this by their gates. Moving them is an override: it's allowed, needs a reason, and is flagged.`
-                  : `The gates recommend ${recommendation!.label}${recommendation!.reasons.length ? ` (${recommendation!.reasons.join("; ")})` : ""}. Moving anyway is an override: it's allowed, needs a reason, and is flagged.`}
+                {[
+                  incomplete?.length ? `This stage isn't finished: ${incomplete.join("; ")}.` : "",
+                  bulkOverride ? `${bulkOverride} of these leads aren't recommended for this by their gates.` : recommendation?.override ? `The gates recommend ${recommendation.label}${recommendation.reasons.length ? ` (${recommendation.reasons.join("; ")})` : ""}.` : "",
+                  "Moving anyway is an override: it's allowed, needs a reason, and is flagged.",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
               </p>
               <Select value={overrideCode} onValueChange={setOverrideCode}>
                 <SelectTrigger size="sm" className="w-full bg-card text-foreground" aria-label="Override reason">
@@ -119,6 +131,27 @@ export function MoveDialog({
               </Select>
               <Textarea value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} placeholder="One line: why decide differently" className="min-h-12 bg-card text-foreground" />
             </div>
+          )}
+          {pipelines && (
+            <Field label="Pipeline">
+              {pipelines.length ? (
+                <Select value={pickedPipeline} onValueChange={setPipelineId}>
+                  <SelectTrigger size="sm" className="w-full bg-card text-foreground" aria-label="Pipeline">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pipelines.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                        {p.isDefault ? " (default)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <p className="text-xs text-destructive">No pipeline is live. Publish one in Settings → Pipelines.</p>
+              )}
+            </Field>
           )}
           {warnings?.map((w) => (
             <p key={w} className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-xs text-[#93370d]">
@@ -160,7 +193,7 @@ export function MoveDialog({
             onClick={async () => {
               setBusy(true)
               try {
-                if (await onConfirm({ reasonCode: reasonCode || undefined, reason: reason.trim() || undefined, until: until || undefined, ...(needsOverride ? { overrideReasonCode: overrideCode, overrideReason: overrideReason.trim() } : {}) })) {
+                if (await onConfirm({ reasonCode: reasonCode || undefined, reason: reason.trim() || undefined, until: until || undefined, ...(needsOverride ? { overrideReasonCode: overrideCode, overrideReason: overrideReason.trim() } : {}), ...(pipelines ? { pipelineId: pickedPipeline } : {}) })) {
                   setReasonCode("")
                   setReason("")
                   setUntil("")

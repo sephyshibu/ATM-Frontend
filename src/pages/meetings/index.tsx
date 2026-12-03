@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
 import { useSession } from "@/lib/session"
-import type { AvailabilityWindow, BookingQuestion, BookingQuestionType, CalendarStatus, EventTypeView, HostBooking } from "@/lib/types"
+import type { AvailabilityWindow, BookingQuestion, BookingQuestionType, CalendarStatus, CoHostChoice, EventTypeView, HostBooking } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 import { attempt, LoadError, Loading, useBusy } from "../settings/shared"
@@ -331,6 +331,8 @@ function EventTypeEditor({ et, onClose, onSaved }: { et: EventTypeView | null; o
   const [active, setActive] = useState(et?.active ?? true)
   const [hours, setHours] = useState<AvailabilityWindow[]>(et?.availability ?? DEFAULT_HOURS)
   const [questions, setQuestions] = useState<BookingQuestion[]>(et?.questions ?? DEFAULT_QUESTIONS)
+  const [coHostIds, setCoHostIds] = useState<string[]>(et?.coHostIds ?? [])
+  const coHosts = useApi<CoHostChoice[]>("/scheduling/co-hosts")
   const [busy, run] = useBusy()
 
   const setQ = (i: number, patch: Partial<BookingQuestion>) => setQuestions((qs) => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)))
@@ -358,6 +360,7 @@ function EventTypeEditor({ et, onClose, onSaved }: { et: EventTypeView | null; o
       timezone: timezone.trim(),
       active,
       availability: hours,
+      coHostIds,
       questions: questions.map((q) => ({ id: q.id || undefined, label: q.label.trim(), type: q.type, required: q.required, options: q.type === "select" ? q.options ?? [] : undefined, help: q.help?.trim() || undefined })),
     }
     const ok = await run(() => attempt(() => (et ? api.put(`/scheduling/event-types/${et.id}`, body) : api.post("/scheduling/event-types", body)), et ? "Booking page saved." : "Booking page created. Copy its link to share it."))
@@ -405,6 +408,23 @@ function EventTypeEditor({ et, onClose, onSaved }: { et: EventTypeView | null; o
                 <Input value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="Asia/Kolkata" className="h-8 text-foreground" />
               </Field>
             </div>
+            <Field label="Also check these calendars (only times when everyone is free are offered; they're invited)">
+              <div className="flex flex-col gap-1 rounded-md border px-3 py-2">
+                {!(coHosts.data ?? []).length && <span className="text-xs text-muted-foreground">No other active users yet.</span>}
+                {(coHosts.data ?? []).map((u) => (
+                  <label key={u.id} className={cn("flex items-center gap-2 text-sm text-foreground", !u.connected && !coHostIds.includes(u.id) && "opacity-60")}>
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={coHostIds.includes(u.id)}
+                      disabled={!u.connected && !coHostIds.includes(u.id)}
+                      onChange={(e) => setCoHostIds((ids) => (e.target.checked ? [...ids, u.id] : ids.filter((x) => x !== u.id)))}
+                    />
+                    {u.name} <span className="text-xs text-muted-foreground">{u.email}{u.connected ? "" : " · Google Calendar not connected"}</span>
+                  </label>
+                ))}
+              </div>
+            </Field>
             <Field label="Meeting">
               <Select value={conferencing} onValueChange={(v) => setConferencing(v as EventTypeView["conferencing"])}>
                 <SelectTrigger className="h-8 w-full">

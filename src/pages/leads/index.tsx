@@ -1,4 +1,4 @@
-import { CircleAlert, Play, Send } from "lucide-react"
+import { CircleAlert, Columns3, List, Play, Send } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 
@@ -6,11 +6,12 @@ import { ListToolbar, NoMatches, useListControls } from "@/components/common/lis
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { api, useApi } from "@/lib/api"
 import { dateLabel, plural } from "@/lib/format"
 import { personName, useRecordOptions } from "@/lib/records"
 import { useSession } from "@/lib/session"
-import type { Journey, LeadRow } from "@/lib/types"
+import type { Journey, LeadRow, Pipeline, PipelineChoice } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 import { EmptyList } from "../records/shared"
@@ -19,7 +20,8 @@ import { RecommendationChip } from "./gates-card"
 import { KbChip } from "../records/knowledge-card"
 import { FlagChips, MoveDialog, StageChip } from "./shared"
 
-// Leads: every journey, by stage. Register is the Target checkpoint: tick brands and move them to Target, park
+// Leads: every journey, by stage. Pick a pipeline to see its own stages (custom steps included); the Board shows
+// each stage as a column. Register is the Target checkpoint: tick brands and move them to Target, park
 // them or mark them not pursued, many at once. Each lead's own moves, undo and history are on its brand's page.
 
 type BulkMove = { key: string; label: string; help: string; to: string; untilRequired?: boolean; reasonList?: string; ends?: boolean; agrees?: string[] }
@@ -39,6 +41,7 @@ export function LeadsPage() {
   const [params, setParams] = useSearchParams()
   const leads = useApi<LeadRow[]>("/leads")
   const journey = useApi<Journey>("/leads/journey")
+  const livePipelines = useApi<PipelineChoice[]>("/pipelines/live")
   const options = useRecordOptions()
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState<BulkMove | null>(null)
@@ -48,13 +51,29 @@ export function LeadsPage() {
   const [sendBusy, setSendBusy] = useState(false)
   const [opening, setOpening] = useState(false)
 
+  const pipelineList = useApi<Pipeline[]>("/pipelines")
+  const pipelines = useMemo(() => (pipelineList.data ?? []).filter((p) => p.status !== "draft"), [pipelineList.data])
+  const pipelineId = params.get("pipeline") ?? "all"
+  const pipeline = pipelines.find((p) => p.id === pipelineId) ?? null
+  const view = params.get("view") === "board" ? "board" : "list"
+
   const all = useMemo(() => leads.data ?? [], [leads.data])
+  // Tabs: the six stages (all pipelines), or the picked pipeline's own stages. `core` = the stage's building block,
+  // which decides the bulk moves. Register leads aren't in a pipeline yet (it's chosen at Target), so it lists them all.
   const tabs = useMemo(() => {
-    const stages = (journey.data?.stages ?? []).map((s) => ({ key: s.key, label: s.label, rows: all.filter((l) => l.stage === s.key && !l.lane) }))
-    const lanes = all.filter((l) => l.lane && !l.closed)
-    const closed = all.filter((l) => l.closed && l.stage !== "sql")
-    return [...stages, { key: "lanes", label: "Side lanes", rows: lanes }, { key: "closed", label: "Closed", rows: closed }, { key: "all", label: "All", rows: all }]
-  }, [all, journey.data])
+    type Tab = { key: string; label: string; core: string | null; stage: boolean; rows: LeadRow[] }
+    if (!pipeline) {
+      const stages: Tab[] = (journey.data?.stages ?? []).map((s) => ({ key: s.key, label: s.label, core: s.key, stage: true, rows: all.filter((l) => l.stage === s.key && !l.lane) }))
+      return [...stages, { key: "lanes", label: "Side lanes", core: "lanes", stage: false, rows: all.filter((l) => l.lane && !l.closed) }, { key: "closed", label: "Closed", core: null, stage: false, rows: all.filter((l) => l.closed && l.stage !== "sql") }, { key: "all", label: "All", core: null, stage: false, rows: all }]
+    }
+    const mine = all.filter((l) => l.pipelineId === pipeline.id)
+    const stages: Tab[] = pipeline.stages.map((st) =>
+      st.type === "register"
+        ? { key: "register", label: st.name, core: "register", stage: true, rows: all.filter((l) => l.stage === "register" && !l.lane) }
+        : { key: `s:${st.id}`, label: st.name, core: st.type === "custom" ? null : st.type, stage: true, rows: mine.filter((l) => l.pipelineStageId === st.id && !l.lane) },
+    )
+    return [...stages, { key: "lanes", label: "Side lanes", core: "lanes", stage: false, rows: mine.filter((l) => l.lane && !l.closed) }, { key: "closed", label: "Closed", core: null, stage: false, rows: mine.filter((l) => l.closed && l.stage !== "sql") }, { key: "all", label: "All", core: null, stage: false, rows: mine }]
+  }, [all, journey.data, pipeline])
   const tab = tabs.find((t) => t.key === params.get("stage")) ?? tabs[0]
   const rows = tab?.rows ?? []
 
@@ -66,6 +85,7 @@ export function LeadsPage() {
       { id: "kb", label: "Knowledge base", options: [["not_started", "Not started"], ["in_progress", "In progress"], ["verified", "Verified"], ["stale", "Needs a refresh"]].filter(([v]) => rows.some((l) => l.brand.kbStatus === v)).map(([value, label]) => ({ value, label })), test: (l, v) => l.brand.kbStatus === v },
       { id: "lane", label: "Side lane", options: [...new Set(rows.filter((l) => l.lane).map((l) => l.lane!))].map((k) => ({ value: k, label: journey.data?.lanes.find((x) => x.key === k)?.label ?? k })), test: (l, v) => l.lane === v },
       { id: "flag", label: "Flags", options: [...new Set(rows.flatMap((l) => l.flags))].map((f) => ({ value: f, label: journey.data?.flags[f] ?? f })), test: (l, v) => l.flags.includes(v) },
+      { id: "pipeline", label: "Pipeline", options: [...new Set(rows.map((l) => l.pipelineName).filter((x): x is string => !!x))].map((n) => ({ value: n, label: n })), test: (l, v) => l.pipelineName === v },
       { id: "source", label: "Source", options: [...new Set(rows.map((l) => l.source))].map((s) => ({ value: s, label: s })), test: (l, v) => l.source === v },
     ],
     sorts: [
@@ -78,20 +98,31 @@ export function LeadsPage() {
   if (!can("records.view")) return <Navigate to="/no-access" replace />
 
   const parkedOnly = shown.length > 0 && shown.every((l) => l.lane === "parked")
-  const bulkMoves = can("leads.move_target") ? (tab?.key === "lanes" && parkedOnly ? BULK.parked : (BULK[tab?.key ?? ""] ?? [])) : []
+  const bulkMoves = can("leads.move_target") ? (tab?.core === "lanes" && parkedOnly ? BULK.parked : (BULK[tab?.core ?? ""] ?? [])) : []
   // Target leads can also be sent to lemlist together: each goes into the campaign of its own email template.
-  const canSend = tab?.key === "target" && can("outreach.approve_batch")
+  const canSend = tab?.core === "target" && can("outreach.approve_batch")
   const ticking = bulkMoves.length > 0 || canSend
   const visibleSelected = shown.filter((l) => selected.has(l.id))
   const allTicked = shown.length > 0 && visibleSelected.length === shown.length
-  const showRec = tab?.key === "register" || tab?.key === "target"
+  const showRec = tab?.core === "register" || tab?.core === "target"
   const cols = `${ticking ? "28px " : ""}minmax(0,1.6fr) minmax(0,1.2fr) minmax(0,1.3fr) ${showRec ? "minmax(0,1.3fr) " : ""}minmax(0,1.2fr) 110px minmax(0,1.6fr)`
 
-  const pickTab = (key: string) => {
+  const go = (patch: Record<string, string | null>) => {
     setSelected(new Set())
     setRefused([])
-    setParams({ stage: key }, { replace: true })
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p)
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) n.delete(k)
+          else n.set(k, v)
+        }
+        return n
+      },
+      { replace: true },
+    )
   }
+  const pickTab = (key: string) => go({ stage: key })
 
   return (
     <div className="flex flex-col gap-4">
@@ -121,6 +152,36 @@ export function LeadsPage() {
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={pipeline ? pipeline.id : "all"} onValueChange={(v) => go({ pipeline: v === "all" ? null : v, stage: null })}>
+          <SelectTrigger size="sm" className="w-64" aria-label="Pipeline">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All pipelines (the six stages)</SelectItem>
+            {pipelines.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
+                {p.isDefault ? " (default)" : p.status === "inactive" ? " (inactive)" : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="flex rounded-md border p-0.5">
+          <Button size="sm" variant={view === "list" ? "secondary" : "ghost"} className="h-7" onClick={() => go({ view: null })}>
+            <List /> List
+          </Button>
+          <Button size="sm" variant={view === "board" ? "secondary" : "ghost"} className="h-7" onClick={() => go({ view: "board" })}>
+            <Columns3 /> Board
+          </Button>
+        </div>
+        {pipeline && <span className="text-xs text-muted-foreground">Register lists every brand not yet in a pipeline; it joins one at Move to Target.</span>}
+      </div>
+
+      {view === "board" ? (
+        <Board columns={tabs.filter((t) => t.stage || t.key === "lanes")} loading={!leads.data || !journey.data} />
+      ) : (
+      <>
       <div className="flex flex-wrap gap-1 border-b">
         {tabs.map((t) => (
           <button
@@ -206,7 +267,12 @@ export function LeadsPage() {
                 </Link>
                 <span className="truncate">{l.brand.organisation.name}</span>
                 <span className="flex min-w-0 flex-col gap-1">
-                  <StageChip lead={l} />
+                  <StageChip lead={l.stageName && l.stageType === "custom" && !l.lane ? { ...l, position: l.stageName } : l} />
+                  {l.pipelineName && (
+                    <span className="truncate text-xs text-muted-foreground" title={l.pipelineName}>
+                      {l.pipelineName}
+                    </span>
+                  )}
                   <FlagChips labels={l.flagLabels} />
                   {l.brand.kbStatus !== "verified" && <KbChip status={l.brand.kbStatus} />}
                 </span>
@@ -226,6 +292,9 @@ export function LeadsPage() {
             ))}
           </ul>
         </div>
+      )}
+
+      </>
       )}
 
       {sending && (
@@ -287,6 +356,7 @@ export function LeadsPage() {
           options={options.data}
           count={visibleSelected.length}
           bulkOverride={bulk.agrees ? visibleSelected.filter((l) => !bulk.agrees!.includes(l.recommendation?.value ?? "")).length : 0}
+          pipelines={bulk.key === "to_target" ? (livePipelines.data ?? []) : undefined}
           onClose={() => setBulk(null)}
           onConfirm={async (input) => {
             const r = await attempt(
@@ -303,6 +373,40 @@ export function LeadsPage() {
           }}
         />
       )}
+    </div>
+  )
+}
+
+/** The board: one column per stage (and the side lanes), a card per lead. A card opens its brand. */
+function Board({ columns, loading }: { columns: { key: string; label: string; rows: LeadRow[] }[]; loading: boolean }) {
+  if (loading) return <Loading />
+  return (
+    <div className="flex gap-3 overflow-x-auto pb-2">
+      {columns.map((c) => (
+        <section key={c.key} className="flex w-64 shrink-0 flex-col gap-2 rounded-lg border bg-muted/30 p-2">
+          <header className="flex items-center justify-between px-1 text-sm font-semibold">
+            <span className="truncate">{c.label}</span>
+            <span className="rounded-full bg-muted px-1.5 text-xs font-normal tabular-nums">{c.rows.length}</span>
+          </header>
+          <ul className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto">
+            {c.rows.map((l) => (
+              <li key={l.id}>
+                <Link to={`/records/brands/${l.brand.id}`} className="flex flex-col gap-1 rounded-md border bg-card p-2.5 text-sm shadow-xs hover:border-primary/40">
+                  <span className="truncate font-medium">{l.brand.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{l.person ? personName(l.person) : "No main contact"}</span>
+                  <span className="flex flex-wrap items-center gap-1">
+                    {c.key === "lanes" && <StageChip lead={l} />}
+                    {l.pipelineName && c.key !== "lanes" && <span className="truncate text-xs text-muted-foreground">{l.pipelineName}</span>}
+                    <FlagChips labels={l.flagLabels} />
+                  </span>
+                  <span className="text-xs text-muted-foreground">since {dateLabel(l.stageChangedAt)}</span>
+                </Link>
+              </li>
+            ))}
+            {!c.rows.length && <li className="px-1 py-4 text-center text-xs text-muted-foreground">None</li>}
+          </ul>
+        </section>
+      ))}
     </div>
   )
 }

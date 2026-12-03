@@ -10,6 +10,8 @@ import { SessionProvider } from "@/lib/session"
 import { initThemeMode } from "@/lib/theme"
 import { BookPage } from "@/pages/booking/book-page"
 import { ManageBookingPage } from "@/pages/booking/manage-page"
+import { PublicFormPage } from "@/pages/forms/public-form"
+import { EnquiriesPage } from "@/pages/enquiries"
 import { InvitePage } from "@/pages/invite"
 import { LeadsPage } from "@/pages/leads"
 import { LoginPage } from "@/pages/login"
@@ -28,6 +30,7 @@ const router = createBrowserRouter([
   // Public booking pages: no sign-in.
   { path: "/book/:handle", element: <BookPage /> },
   { path: "/booking/:token", element: <ManageBookingPage /> },
+  { path: "/f/:slug", element: <PublicFormPage /> },
   {
     element: <AppLayout />,
     children: [
@@ -37,6 +40,7 @@ const router = createBrowserRouter([
       { path: "/records/brands/:id", element: <BrandPage /> },
       { path: "/records/organisations/:id", element: <OrganisationPage /> },
       { path: "/meetings", element: <MeetingsPage /> },
+      { path: "/enquiries", element: <EnquiriesPage /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "/no-access", element: <NoAccessPage /> },
       { path: "*", element: <Home /> },

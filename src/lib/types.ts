@@ -303,6 +303,12 @@ export type LeadRow = Lead & {
   lastMove: LeadMove | null
   /** The desk gates' recommendation. */
   recommendation: Recommendation | null
+  /** Its pipeline and the pipeline stage it's at (none at Register). */
+  pipelineId: string | null
+  pipelineStageId: string | null
+  pipelineName: string | null
+  stageName: string | null
+  stageType: string | null
 }
 
 export type AvailableMove = {
@@ -317,6 +323,8 @@ export type AvailableMove = {
   to: string
   blockers: string[]
   warnings: string[]
+  /** The current pipeline stage isn't finished: moving forward is an override. */
+  incomplete: string[]
   /** For decisions: what the gates recommend, and whether this move goes against it. */
   recommendation: (Recommendation & { stage: "desk" | "call"; override: boolean }) | null
 }
@@ -329,6 +337,56 @@ export type LeadDetail = Lead & {
   canUndo: boolean
   undoLabel: string | null
   recommendations: { desk: Recommendation; call: Recommendation }
+  pipeline: LeadPipeline | null
+  /** Move to Target: the live pipelines, default first. */
+  pipelineChoices: PipelineChoice[]
+}
+
+export type PipelineChoice = { id: string; name: string; isDefault: boolean }
+
+export type LeadPipeline = {
+  id: string
+  name: string
+  status: PipelineStatus
+  stages: { id: string; name: string; type: string }[]
+  stage: { id: string; name: string; type: string; description: string | null; actions: string[] } | null
+  checklist: { item: string; done: boolean; by: string | null; at: string | null }[]
+  next: { id: string; name: string; description: string | null; moveKey: string } | null
+  /** What the current stage still needs (checklist items, forms to be answered). */
+  missing: string[]
+  /** At a step that sends its own emails: what moves the lead on (an Interested reply). */
+  waitingReply?: string | null
+}
+
+// ---------------------------------------------------------------- Pipelines
+
+export type PipelineStatus = "draft" | "live" | "inactive"
+
+export type StageAction =
+  | { type: "email_sequence"; template: string; noReply?: "stay" | "rested" | "nurture" | "watch"; noReplyDays?: number; nurtureDays?: number }
+  | { type: "booking_emails"; template: string; reminders: number; waitDays: number; noBooking?: "stay" | "nurture"; nurtureDays?: number; nurtureTemplate?: string }
+  | { type: "checklist"; items: string[] }
+  | { type: "form"; formId: string }
+
+export type PipelineStage = { id: string; type: string; typeLabel: string; name: string; description: string | null; position: number; actions: StageAction[] }
+
+export type Pipeline = {
+  id: string
+  name: string
+  description: string | null
+  status: PipelineStatus
+  isDefault: boolean
+  publishedAt: string | null
+  openLeads: number
+  usedBy: number
+  editable: boolean
+  problems: string[]
+  stages: PipelineStage[]
+}
+
+export type BuildingBlocks = {
+  types: { type: string; label: string; help: string; core: boolean }[]
+  actions: { type: string; label: string; stages: string[] }[]
 }
 
 export type Journey = {
@@ -547,6 +605,8 @@ export type CalendarStatus = { configured: boolean; missing: string[]; callbackU
 
 export type EventTypeView = {
   id: string
+  /** Other users whose calendars must also be free; they're invited to each booking. */
+  coHostIds: string[]
   name: string
   description: string
   slug: string
@@ -637,3 +697,66 @@ export type OutreachStatus = {
   sends: Record<string, number>
   recentEvents: { id: string; type: string; label: string; email: string | null; status: string; outcome: string | null; receivedAt: string; brand: { id: string; name: string } | null }[]
 }
+
+// ---------------------------------------------------------------- Forms
+
+export type FormFieldType = "text" | "textarea" | "email" | "phone" | "url" | "number" | "select" | "multiselect" | "checkbox"
+export type FormOption = { label: string; points?: number }
+export type FormField = { key: string; label: string; type: FormFieldType; required: boolean; help?: string; maps?: string | null; options?: FormOption[]; points?: number }
+
+export type FormDef = {
+  id: string
+  name: string
+  slug: string
+  purpose: "inbound" | "stage"
+  status: PipelineStatus
+  fields: FormField[]
+  intro: string | null
+  thankYou: string | null
+  inviteSubject: string | null
+  inviteMessage: string | null
+  pipelineId: string | null
+  link: string
+  editable: boolean
+  problems: string[]
+  submissions: number
+  waiting: number
+}
+
+export type FormMeta = { types: FormFieldType[]; maps: { key: string; label: string }[]; triage: { code: string; label: string }[] }
+
+export type PublicForm = { name: string; purpose: "inbound" | "stage"; intro: string | null; thankYou: string | null; fields: FormField[]; answered: boolean; firstName: string | null }
+
+export type Answer = { key: string; label: string; value: string }
+
+export type Enquiry = {
+  id: string
+  form: { id: string; name: string; pipelineId: string | null }
+  createdAt: string
+  status: "new" | "accepted" | "declined"
+  triageCode: string | null
+  triageLabel: string | null
+  triageNote: string | null
+  triagedBy: string | null
+  triagedAt: string | null
+  brandId: string | null
+  leadId: string | null
+  score: number | null
+  maxScore: number | null
+  answers: Answer[]
+  contact: { firstName: string | null; lastName: string | null; email: string | null; phone: string | null; jobTitle: string | null }
+  brandName: string | null
+  website: string | null
+  organisationName: string | null
+  matches: {
+    person: { id: string; name: string; organisationId: string; organisation: string; brands: { id: string; name: string }[] } | null
+    brands: { id: string; name: string; organisation: { id: string; name: string } }[]
+  }
+}
+
+export type LeadFormInvite = { id: string; form: string; stage: string | null; email: string; sentAt: string | null; sentBy: string; answeredAt: string | null; score: number | null; maxScore: number | null; answers: Answer[] }
+
+/** The lead card's Forms box: what was sent, and what the current stage can send, to which contacts. */
+export type LeadForms = { sent: LeadFormInvite[]; stageForms: { id: string; name: string }[]; contacts: { id: string; name: string; email: string; main: boolean }[] }
+
+export type CoHostChoice = { id: string; name: string; email: string; connected: boolean }

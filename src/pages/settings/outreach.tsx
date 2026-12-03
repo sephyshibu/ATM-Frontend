@@ -5,7 +5,6 @@ import { Link } from "react-router-dom"
 import { Chip } from "@/components/common/chip"
 import { TONES } from "@/components/common/tones"
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
@@ -79,40 +78,13 @@ export function OutreachSection() {
             )}
           </Group>
 
-          <Group title="Send automatically" hint="When it's on, a lead that reaches Target goes to lemlist by itself, 5 minutes after the move (so a move made by mistake can be taken back). Leads already at Target aren't sent: use Leads → Target → tick → Send to lemlist for those.">
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <Switch
-                checked={d.auto.on}
-                disabled={busy || !canControl}
-                aria-label="Send automatically"
-                onCheckedChange={async (on) => (await run(() => attempt(() => api.post("/outreach/auto", { on }), on ? "Leads reaching Target will now be sent to lemlist automatically." : "Sending automatically is off."))) && s.reload()}
-              />
-              <span>{d.auto.on ? "On" : "Off"}</span>
-              {d.auto.by && d.auto.at && (
-                <span className="text-muted-foreground">
-                  · turned {d.auto.on ? "on" : "off"} by {d.auto.by} on {dateLabel(d.auto.at)}
-                </span>
-              )}
-            </div>
-            {d.auto.on && d.paused && <p className="text-sm text-[#b54708]">All outreach is paused, so nothing goes out until it's resumed.</p>}
-          </Group>
-
-          <Group title="After a reply" hint="lemlist stops a lead's sequence as soon as they reply. Mark the reply on the lead (Reply: Interested / Not now / Not interested) or in lemlist (Interested / Not interested): lemlist's marks come back through the webhook. Interested moves the lead to Warm; any other outcome, and a call booked on the booking page, stops the lead's lemlist emails.">
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <Switch
-                checked={d.bookingAuto.on}
-                disabled={busy || !canControl}
-                aria-label="Send the booking emails"
-                onCheckedChange={async (on) => (await run(() => attempt(() => api.post("/outreach/auto", { on, which: "booking" }), on ? "Interested replies will now get the booking emails through lemlist." : "Booking emails won't go out by themselves."))) && s.reload()}
-              />
-              <span>Send the booking emails when a reply is marked Interested: {d.bookingAuto.on ? "On" : "Off"}</span>
-              {d.bookingAuto.by && d.bookingAuto.at && (
-                <span className="text-muted-foreground">
-                  · turned {d.bookingAuto.on ? "on" : "off"} by {d.bookingAuto.by} on {dateLabel(d.bookingAuto.at)}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">They go 5 minutes after the lead reaches Warm, from a separate campaign per booking template ("[ATM CRM] Booking · …"): the booking email, then the reminder. The booking template comes from Template matrix → Booking emails.</p>
+          <Group title="Sending automatically" hint="What goes out when is now set per pipeline stage: the email sequence on Target, the booking emails (with reminders) on Warm.">
+            <p className="text-sm">
+              <Link className="text-primary underline-offset-2 hover:underline" to="/settings?section=pipelines">
+                Settings → Pipelines
+              </Link>{" "}
+              · {d.paused ? "All outreach is paused, so nothing goes out until it's resumed." : "Pause all outreach below stops every pipeline's sends at once."}
+            </p>
           </Group>
 
           <Group title="Pause all outreach" hint="Pauses every ATM campaign in lemlist and stops new leads going out. To stop one company, use ⋯ → Stop outreach on the organisation.">
@@ -160,7 +132,7 @@ export function OutreachSection() {
                   <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
                     <span>{c.name}</span>
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                      {c.lemlistCampaignId} <Chip tone={c.state === "ready" ? TONES.GREEN : c.state === "paused" || c.state === "needs_launch" ? TONES.AMBER : TONES.MUTED}>{c.state === "ready" ? "Ready" : c.state === "paused" ? "Paused" : c.state === "needs_launch" ? "Launch it in lemlist" : "Setting up"}</Chip>
+                      {c.lemlistCampaignId} <Chip tone={c.state === "ready" ? TONES.GREEN : c.state === "paused" || c.state === "needs_launch" ? TONES.AMBER : TONES.MUTED}>{c.state === "ready" ? "Ready" : c.state === "paused" ? "Paused" : c.state === "needs_launch" ? "Launch it in lemlist" : c.state === "deleted" ? "Deleted in lemlist: replaced" : c.state === "archived" ? "Archived in lemlist: replaced" : "Setting up"}</Chip>
                     </span>
                   </li>
                 ))}

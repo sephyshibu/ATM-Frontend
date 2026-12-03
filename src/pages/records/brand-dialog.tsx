@@ -31,7 +31,9 @@ function usdInput(raw: string) {
 
 const NEW = "__new__"
 
-export function BrandDialog(props: { open: boolean; brand?: Brand & { tags?: TagRef[] }; organisationId?: string; options?: RecordOptions; onClose: () => void; onSaved: (b: BrandDetail) => void }) {
+export type BrandPrefill = { name?: string | null; domain?: string | null; organisationName?: string | null }
+
+export function BrandDialog(props: { open: boolean; brand?: Brand & { tags?: TagRef[] }; organisationId?: string; options?: RecordOptions; prefill?: BrandPrefill; onClose: () => void; onSaved: (b: BrandDetail) => void }) {
   return (
     <Dialog open={props.open} onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-[720px]">{props.open && <BrandForm {...props} />}</DialogContent>
@@ -60,12 +62,13 @@ function useDuplicateCheck(domain: string, name: string, exceptId?: string, orga
   return result
 }
 
-function BrandForm({ brand, organisationId, options, onClose, onSaved }: { brand?: Brand & { tags?: TagRef[] }; organisationId?: string; options?: RecordOptions; onClose: () => void; onSaved: (b: BrandDetail) => void }) {
+function BrandForm({ brand, organisationId, options, prefill, onClose, onSaved }: { brand?: Brand & { tags?: TagRef[] }; organisationId?: string; options?: RecordOptions; prefill?: BrandPrefill; onClose: () => void; onSaved: (b: BrandDetail) => void }) {
   const orgs = useApi<Organisation[]>("/records/organisations")
-  const [name, setName] = useState(brand?.name ?? "")
-  const [domain, setDomain] = useState(brand?.domain ?? "")
-  const [orgId, setOrgId] = useState(brand?.organisationId ?? organisationId ?? "")
-  const [newOrg, setNewOrg] = useState({ name: "", legalEntity: "", domain: "", hqCountry: "" })
+  // An enquiry fills the brand's name and website, and suggests a new organisation by the company's name.
+  const [name, setName] = useState(brand?.name ?? prefill?.name ?? "")
+  const [domain, setDomain] = useState(brand?.domain ?? prefill?.domain ?? "")
+  const [orgId, setOrgId] = useState(brand?.organisationId ?? organisationId ?? (prefill?.organisationName ? NEW : ""))
+  const [newOrg, setNewOrg] = useState({ name: prefill?.organisationName ?? "", legalEntity: "", domain: "", hqCountry: "" })
   const [categoryCode, setCategory] = useState(brand?.categoryCode ?? "")
   const [subCategoryCode, setSub] = useState(brand?.subCategoryCode ?? "")
   const [routingCode, setRouting] = useState(brand?.routingCode ?? "")
