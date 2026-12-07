@@ -33,10 +33,29 @@ export function Row({ label, children }: { label: string; children: React.ReactN
   )
 }
 
-export function EmailStatus({ status }: { status: Person["emailStatus"] }) {
-  if (status === "verified") return <CircleCheck className="size-3.5 shrink-0 text-[#17b26a]" aria-label="Email verified" />
-  if (status === "invalid") return <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-label="Email bounced or invalid" />
-  return null
+const CHECK_LABEL: Record<string, { text: string; className: string }> = {
+  deliverable: { text: "deliverable", className: "text-[#067647]" },
+  risky: { text: "risky", className: "text-[#b54708]" },
+  undeliverable: { text: "undeliverable", className: "text-destructive" },
+  unknown: { text: "check unclear", className: "text-muted-foreground" },
+  pending: { text: "checking…", className: "text-muted-foreground" },
+  error: { text: "couldn't check", className: "text-muted-foreground" },
+}
+
+/** The email's status icon, and lemlist's address check (with its date) when there is one. */
+export function EmailStatus({ status, check, checkedAt }: { status: Person["emailStatus"]; check?: string | null; checkedAt?: string | null }) {
+  const c = check ? CHECK_LABEL[check] : null
+  return (
+    <>
+      {status === "verified" && <CircleCheck className="size-3.5 shrink-0 text-[#17b26a]" aria-label="Email verified" />}
+      {status === "invalid" && <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-label="Email bounced or invalid" />}
+      {c && (
+        <span className={c.className} title={checkedAt && check !== "pending" ? `lemlist check, ${new Date(checkedAt).toLocaleDateString()}` : "lemlist check"}>
+          · {c.text}
+        </span>
+      )}
+    </>
+  )
 }
 
 /** The archive form inside a ⋯ menu: a reason from the list, an optional note. */

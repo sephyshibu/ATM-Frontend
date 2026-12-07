@@ -2,6 +2,7 @@ import { Archive, ArchiveRestore, BadgeCheck, Eye, Pencil, Plus, Trash2 } from "
 import { useEffect, useMemo, useState } from "react"
 
 import { Chip } from "@/components/common/chip"
+import { ContentCheckPanel } from "@/components/common/content-check"
 import { EmailPreview } from "@/components/common/email-preview"
 import { Field } from "@/components/common/form"
 import { SearchPick } from "@/components/common/search-pick"
@@ -314,6 +315,7 @@ function TemplateEditor({ id, kind: newKind, onClose, onSaved }: { id?: string; 
                     </p>
                     {preview.problems.length > 0 && <p className="text-xs text-destructive">{preview.problems.join(" ")}</p>}
                     {preview.missing.length > 0 && <p className="text-xs text-[#b54708]">Empty for this brand: {preview.missing.join(", ")}.</p>}
+                    {preview.check && <ContentCheckPanel check={preview.check} />}
                     <EmailPreview steps={preview.steps} />
                   </div>
                 )}

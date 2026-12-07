@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Pencil, Star, Unlink } from "lucide-react"
+import { Archive, ArchiveRestore, MailCheck, Pencil, Star, Unlink } from "lucide-react"
 import { useState } from "react"
 
 import { MoreMenu, type MenuAction } from "@/components/common/more-menu"
@@ -32,6 +32,20 @@ export function PersonActions({
   const edit = can("records.edit")
   const actions: (MenuAction | false)[] = [
     edit && !archived && { label: "Edit details", icon: Pencil, onSelect: () => setEditing(true) },
+    edit &&
+      !archived &&
+      !!person.email && {
+        label: "Check email (lemlist)",
+        icon: MailCheck,
+        onSelect: async () => {
+          const r = await attempt(() => api.post<{ message: string }>(`/outreach/people/${person.id}/check-email`), (x) => x.message)
+          if (r) {
+            onChanged()
+            // The result comes back from lemlist in a minute or so.
+            window.setTimeout(onChanged, 45_000)
+          }
+        },
+      },
     edit &&
       !!brand &&
       !brand.isPrimary && {

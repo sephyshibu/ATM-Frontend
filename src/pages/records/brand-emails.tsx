@@ -2,6 +2,7 @@ import { Send, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
+import { ContentCheckPanel } from "@/components/common/content-check"
 import { EmailPreview } from "@/components/common/email-preview"
 import { Chip } from "@/components/common/chip"
 import { TONES } from "@/components/common/tones"
@@ -25,6 +26,8 @@ export function BrandEmails({ brandId }: { brandId: string }) {
   const [kind, setKind] = useState<TemplateKind>("sequence")
   const outreach = useApi<BrandOutreach>(`/outreach/brands/${brandId}`)
   const [busy, run] = useBusy()
+  // "Send" while lemlist checks the email: it goes by itself once the check passes; the card says so meanwhile.
+  const [waiting, setWaiting] = useState<string | null>(null)
   if (data.error) return <LoadError message={data.error} retry={data.reload} />
   if (!data.data) return <Loading />
   const d = data.data
@@ -38,7 +41,29 @@ export function BrandEmails({ brandId }: { brandId: string }) {
           </button>
         ))}
       </div>
-      {outreach.data && <OutreachCard key={kind} kind={kind} o={outreach.data} canSend={can("outreach.approve_batch")} busy={busy} onSend={async (leadId) => (await run(() => attempt(() => api.post(`/outreach/leads/${leadId}/push`, { kind }), "Queued for lemlist. It's added in a few seconds."))) && outreach.reload()} />}
+      {outreach.data && (
+        <OutreachCard
+          key={kind}
+          kind={kind}
+          o={outreach.data}
+          canSend={can("outreach.approve_batch")}
+          busy={busy}
+          waiting={waiting}
+          onSend={async (leadId) => {
+            const r = await run(() => attempt(() => api.post<{ waiting?: boolean; message?: string }>(`/outreach/leads/${leadId}/push`, { kind }), (x) => (x?.waiting ? (x.message ?? "Checking the email first.") : "Queued for lemlist. It's added in a few seconds.")))
+            if (!r) return
+            if (r.waiting) {
+              setWaiting(r.message ?? "Checking the email with lemlist first; it's sent by itself once the check passes.")
+              // Look again once the check has had time to finish and the send to go.
+              window.setTimeout(() => {
+                setWaiting(null)
+                void outreach.reload()
+              }, 120_000)
+            }
+            void outreach.reload()
+          }}
+        />
+      )}
       <Card title={r.template ? `${TITLE[kind]}: ${r.template.name} · version ${r.version}` : `${TITLE[kind]}: no template`}>
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
@@ -54,6 +79,7 @@ export function BrandEmails({ brandId }: { brandId: string }) {
               ))}
             </ul>
           )}
+          {r.check && r.steps.length > 0 && <ContentCheckPanel check={r.check} />}
           {r.steps.length > 0 && <EmailPreview steps={r.steps} />}
           {can("settings.view") && (
             <p className="text-xs text-muted-foreground">
@@ -74,11 +100,11 @@ const SEND_STATUS = {
 } as const
 
 /** What was sent to lemlist for this brand, and every event lemlist sent back: the brand's outreach timeline. */
-function OutreachCard({ kind, o, canSend, busy, onSend }: { kind: TemplateKind; o: BrandOutreach; canSend: boolean; busy: boolean; onSend: (leadId: string) => void }) {
+function OutreachCard({ kind, o, canSend, busy, waiting, onSend }: { kind: TemplateKind; o: BrandOutreach; canSend: boolean; busy: boolean; waiting: string | null; onSend: (leadId: string) => void }) {
   const current = o.sends.find((s) => (s.kind ?? "sequence") === kind)
   const booking = kind === "booking"
   const atTarget = o.openLead?.stage === (booking ? "warm" : "target") && !o.openLead.lane
-  const canPush = canSend && atTarget && o.openLead && (!current || current.status === "failed")
+  const canPush = canSend && atTarget && o.openLead && (!current || current.status === "failed") && !waiting
   return (
     <Card title={booking ? "Booking emails (lemlist)" : "Outreach (lemlist)"}>
       <div className="flex flex-col gap-3">
@@ -90,6 +116,8 @@ function OutreachCard({ kind, o, canSend, busy, onSend }: { kind: TemplateKind; 
                 {current.pushedAt ? ` · ${new Date(current.pushedAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}
                 {current.error && <span className="block text-destructive">{current.error}</span>}
               </>
+            ) : waiting && atTarget ? (
+              waiting
             ) : atTarget ? (
               booking ? "Not sent yet. The reply was marked Interested: sending adds the contact to the booking campaign with the wording below." : "Not sent yet. Sending adds the main contact to lemlist with the wording below."
             ) : booking ? (

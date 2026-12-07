@@ -236,6 +236,9 @@ export type Person = Audited & {
   jobTitle: string
   email: string | null
   emailStatus: "unknown" | "verified" | "invalid"
+  /** lemlist's address check: deliverable, risky, undeliverable, unknown, pending (checking) or error; null: never. */
+  emailCheck?: string | null
+  emailCheckedAt?: string | null
   phone: string | null
   linkedinUrl: string | null
   country: string | null
@@ -590,10 +593,14 @@ export type RenderedStep = { step: number; name: string; delayDays: number; dela
 export type BrandTemplates = {
   contact: { id: string; name: string; email: string | null; why: string | null } | null
   touchOne: "verified" | "not_verified" | "missing"
-  results: { kind: TemplateKind; template: { id: string; name: string } | null; version: number | null; matchedBy: string | null; tried: string[]; steps: RenderedStep[]; warnings: string[] }[]
+  results: { kind: TemplateKind; template: { id: string; name: string } | null; version: number | null; matchedBy: string | null; tried: string[]; steps: RenderedStep[]; warnings: string[]; check?: ContentCheck }[]
 }
 
-export type TemplatePreview = { contact: BrandTemplates["contact"]; touchOne: BrandTemplates["touchOne"]; steps: RenderedStep[]; missing: string[]; usedFallbackOpening: boolean; problems: string[] }
+export type TemplatePreview = { contact: BrandTemplates["contact"]; touchOne: BrandTemplates["touchOne"]; steps: RenderedStep[]; missing: string[]; usedFallbackOpening: boolean; problems: string[]; check?: ContentCheck }
+
+/** The email content check (spam and Promotions signals in the wording and HTML). */
+export type ContentFinding = { level: "fail" | "warn"; what: string; fix: string }
+export type ContentCheck = { score: number; findings: ContentFinding[]; emails: { name: string; score: number; findings: ContentFinding[]; words: number; links: number; html: string }[] }
 
 // ---------------------------------------------------------------- Booking pages and Google Calendar
 
@@ -686,9 +693,9 @@ export type BrandOutreach = { openLead: { id: string; stage: string; lane: strin
 export type OutreachStatus = {
   configured: { apiKey: boolean; webhookSecret: boolean; webhookUrl: string | null }
   keyHint: string | null
-  team: { name: string; users: { userId: string; name: string; email: string }[] } | null
+  team: { name: string; users: { userId: string; name: string; email: string; mailboxes: { id: string; email: string; provider: string | null; status: string | null }[] }[] } | null
   connectionError: string | null
-  sender: { userId: string; name: string; email: string } | null
+  sender: { userId: string; name: string; email: string; mailboxId?: string | null; mailboxEmail?: string | null } | null
   hook: { id: string; targetUrl: string; createdAt: string } | null
   paused: { paused: boolean; at: string; by: string; reason?: string | null } | null
   auto: { on: boolean; at: string | null; by: string | null }
@@ -760,3 +767,14 @@ export type LeadFormInvite = { id: string; form: string; stage: string | null; e
 export type LeadForms = { sent: LeadFormInvite[]; stageForms: { id: string; name: string }[]; contacts: { id: string; name: string; email: string; main: boolean }[] }
 
 export type CoHostChoice = { id: string; name: string; email: string; connected: boolean }
+
+/** Settings → Outreach → Sending domain health (GET /outreach/deliverability). */
+export type DeliverabilityCheck = { key: string; label: string; status: "ok" | "warn" | "fail" | "unknown"; detail: string; fix: string | null }
+export type DeliverabilityReport = {
+  checkedAt: string
+  sender: string | null
+  lemlistError: string | null
+  extraInvalid: boolean
+  mailboxes: { email: string; provider: string | null; status: string | null; dailyLimit: number | null; warmup: { active: boolean; score: number | null; lastAt: string | null; dailyLimit: number | null } | null; checks: DeliverabilityCheck[] }[]
+  domains: { domain: string; checks: DeliverabilityCheck[] }[]
+}

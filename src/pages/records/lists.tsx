@@ -294,7 +294,7 @@ export function PeopleList({ options }: { options?: RecordOptions }) {
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate">{p.email ?? <span className="text-muted-foreground">—</span>}</span>
-                  {p.email && <EmailStatus status={p.emailStatus} />}
+                  {p.email && <EmailStatus status={p.emailStatus} check={p.emailCheck} checkedAt={p.emailCheckedAt} />}
                 </span>
                 <span className="truncate">{optionLabel(options, "buying_role", p.buyingRoleCode)}</span>
                 <span className="truncate">{countryName(p.country)}</span>

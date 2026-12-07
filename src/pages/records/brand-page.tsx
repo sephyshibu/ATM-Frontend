@@ -211,7 +211,7 @@ export function BrandPage() {
                       <span className="truncate text-xs text-muted-foreground">{[p.jobTitle, countryName(p.country)].filter(Boolean).join(" · ")}</span>
                       {p.email && (
                         <span className="flex items-center gap-1 text-xs">
-                          {p.email} <EmailStatus status={p.emailStatus} />
+                          {p.email} <EmailStatus status={p.emailStatus} check={p.emailCheck} checkedAt={p.emailCheckedAt} />
                         </span>
                       )}
                     </div>

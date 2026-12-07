@@ -1,16 +1,17 @@
-import { CircleCheck, CirclePause, CirclePlay, CircleX, Webhook } from "lucide-react"
+import { CircleAlert, CircleCheck, CircleHelp, CirclePause, CirclePlay, CircleX, ShieldCheck, Webhook } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
 import { Chip } from "@/components/common/chip"
 import { TONES } from "@/components/common/tones"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
 import { dateLabel } from "@/lib/format"
 import { useSession } from "@/lib/session"
-import type { OutreachStatus } from "@/lib/types"
+import type { DeliverabilityCheck, DeliverabilityReport, OutreachStatus } from "@/lib/types"
 
 import { attempt, Group, LoadError, Loading, SectionCard, useBusy } from "./shared"
 
@@ -26,10 +27,104 @@ function Check({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   )
 }
 
+const STATUS_ICON = {
+  ok: <CircleCheck className="mt-0.5 size-4 shrink-0 text-[#17b26a]" />,
+  warn: <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#f79009]" />,
+  fail: <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />,
+  unknown: <CircleHelp className="mt-0.5 size-4 shrink-0 text-muted-foreground" />,
+}
+
+function HealthRows({ checks }: { checks: DeliverabilityCheck[] }) {
+  return (
+    <ul className="flex flex-col gap-1.5 text-sm">
+      {checks.map((c) => (
+        <li key={c.key} className="flex items-start gap-2">
+          {STATUS_ICON[c.status]}
+          <div className="flex min-w-0 flex-col">
+            <span>
+              <span className="font-medium">{c.label}</span> <span className="break-all text-muted-foreground">{c.detail}</span>
+            </span>
+            {c.fix && <span className="text-xs text-[#93370d]">Fix: {c.fix}</span>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Sending domain health: the sender's lemlist mailboxes (connected, warm-up score, daily limit) and the sending
+ * domain's SPF, DKIM, DMARC and MX. Checked on request (it asks lemlist and DNS), never stored.
+ */
+function DomainHealth() {
+  const [report, setReport] = useState<DeliverabilityReport | null>(null)
+  const [extra, setExtra] = useState("")
+  const [busy, setBusy] = useState(false)
+  const check = async () => {
+    setBusy(true)
+    try {
+      const r = await attempt(() => api.get<DeliverabilityReport>(`/outreach/deliverability${extra.trim() ? `?domain=${encodeURIComponent(extra.trim())}` : ""}`))
+      if (r) setReport(r)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const all = report ? [...report.mailboxes.flatMap((m) => m.checks), ...report.domains.flatMap((d) => d.checks)] : []
+  const fails = all.filter((c) => c.status === "fail").length
+  const warns = all.filter((c) => c.status === "warn").length
+  return (
+    <Group
+      title="Sending domain health"
+      hint="What decides inbox or spam that the CRM can check: the sending domain's DNS records (SPF, DKIM, DMARC, MX) and the sending mailbox in lemlist (connected, warm-up). Read-only checks."
+      action={
+        <div className="flex items-center gap-2">
+          <Input className="h-8 w-48" placeholder="Another domain (optional)" value={extra} onChange={(e) => setExtra(e.target.value)} aria-label="Another domain to check" />
+          <Button size="sm" variant="outline" disabled={busy} onClick={check}>
+            <ShieldCheck /> {report ? "Check again" : "Check now"}
+          </Button>
+        </div>
+      }
+    >
+      {!report ? (
+        <p className="text-sm text-muted-foreground">Not checked yet.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm">
+            {fails ? `${fails} problem${fails === 1 ? "" : "s"} to fix` : warns ? "No blocking problems" : "All good"}
+            {warns ? `, ${warns} to improve` : ""} · checked {new Date(report.checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+          </p>
+          {report.lemlistError && <p className="text-xs text-destructive">lemlist: {report.lemlistError}</p>}
+          {report.extraInvalid && <p className="text-xs text-destructive">That isn't a domain name (for example: atm-asia.com).</p>}
+          {report.mailboxes.map((m) => (
+            <div key={m.email} className="flex flex-col gap-1.5 rounded-lg border px-3 py-2">
+              <span className="text-xs font-medium">
+                Mailbox {m.email}
+                {m.provider ? ` · ${m.provider}` : ""}
+              </span>
+              <HealthRows checks={m.checks} />
+            </div>
+          ))}
+          {!report.mailboxes.length && !report.lemlistError && <p className="text-xs text-muted-foreground">{report.sender ? "lemlist listed no mailboxes for the sender." : "Pick the lemlist sender above to check its mailboxes."}</p>}
+          {report.domains.map((d) => (
+            <div key={d.domain} className="flex flex-col gap-1.5 rounded-lg border px-3 py-2">
+              <span className="text-xs font-medium">Domain {d.domain}</span>
+              <HealthRows checks={d.checks} />
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">
+            Also decides the inbox (not checkable here): plain, short emails with one link at most and no images or attachments; no open or click tracking without your own tracking domain; a mailbox warmed up for 2–3 weeks before cold sending; and replies and few bounces. Gmail's Promotions tab mostly follows marketing-style HTML.
+          </p>
+        </div>
+      )}
+    </Group>
+  )
+}
+
 export function OutreachSection() {
   const { can } = useSession()
   const s = useApi<OutreachStatus>("/outreach/status")
   const [sender, setSender] = useState("")
+  const [mailbox, setMailbox] = useState<string | null>(null)
   const [reason, setReason] = useState("")
   const [busy, run] = useBusy()
   const d = s.data
@@ -52,11 +147,17 @@ export function OutreachSection() {
               <Check ok={d.configured.webhookSecret}>{d.configured.webhookSecret ? "Webhook secret set." : "LEMLIST_WEBHOOK_SECRET isn't set (openssl rand -hex 32)."}</Check>
               <Check ok={!!d.configured.webhookUrl?.startsWith("https://")}>{d.configured.webhookUrl ? `Webhook address: ${d.configured.webhookUrl}` : "LEMLIST_WEBHOOK_URL isn't set (the public https address of <backend>/api/v1/webhooks/lemlist)."}</Check>
               <Check ok={!!d.hook}>{d.hook ? `Webhook registered in lemlist on ${dateLabel(d.hook.createdAt)}.` : "The webhook isn't registered in lemlist yet."}</Check>
-              <Check ok={!!d.sender}>{d.sender ? `Sender: ${d.sender.name} (${d.sender.email}).` : "No sender picked yet."}</Check>
+              <Check ok={!!d.sender}>{d.sender ? (d.sender.mailboxEmail ? `Sender: ${d.sender.name}, sending from ${d.sender.mailboxEmail}.` : `Sender: ${d.sender.name} (lemlist login ${d.sender.email}), from any of their mailboxes: pick one below.`) : "No sender picked yet."}</Check>
             </ul>
             {canEdit && d.team && (
               <div className="flex flex-wrap items-center gap-2">
-                <Select value={sender || d.sender?.userId || ""} onValueChange={setSender}>
+                <Select
+                  value={sender || d.sender?.userId || ""}
+                  onValueChange={(v) => {
+                    setSender(v)
+                    setMailbox(null)
+                  }}
+                >
                   <SelectTrigger className="h-8 w-72">
                     <SelectValue placeholder="Pick the sender (lemlist user)" />
                   </SelectTrigger>
@@ -68,15 +169,56 @@ export function OutreachSection() {
                     ))}
                   </SelectContent>
                 </Select>
-                <Button size="sm" variant="outline" disabled={busy || !sender || sender === d.sender?.userId} onClick={async () => (await run(() => attempt(() => api.post("/outreach/sender", { userId: sender }), "Sender saved. New campaigns send from this person's mailbox."))) && s.reload()}>
-                  Save sender
-                </Button>
+                {(() => {
+                  // The mailbox the CRM's campaigns send from: one of the picked user's connected mailboxes.
+                  const userId = sender || d.sender?.userId || ""
+                  const boxes = d.team.users.find((u) => u.userId === userId)?.mailboxes ?? []
+                  const current = mailbox ?? (userId === d.sender?.userId ? (d.sender?.mailboxId ?? "") : "")
+                  const changed = !!userId && (userId !== d.sender?.userId || current !== (d.sender?.mailboxId ?? ""))
+                  return (
+                    <>
+                      {boxes.length > 0 && (
+                        <Select value={current || "any"} onValueChange={(v) => setMailbox(v === "any" ? "" : v)}>
+                          <SelectTrigger className="h-8 w-80" aria-label="Send from mailbox">
+                            <SelectValue placeholder="Send from mailbox" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {boxes.map((b) => (
+                              <SelectItem key={b.id} value={b.id}>
+                                Send from {b.email}
+                                {b.status && !/^(ok|connected)$/i.test(b.status) ? ` (${b.status.toLowerCase()})` : ""}
+                              </SelectItem>
+                            ))}
+                            <SelectItem value="any">Any of their mailboxes (lemlist picks)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy || !changed}
+                        onClick={async () => {
+                          const r = await run(() => attempt(() => api.post<{ switched: number; failed: string[] }>("/outreach/sender", { userId, mailboxId: current || null }), (x) => (x.failed.length ? `Saved. ${x.switched} CRM campaign${x.switched === 1 ? "" : "s"} switched; not switched: ${x.failed.join("; ")}` : `Saved. The CRM's campaigns (${x.switched}) now send from ${boxes.find((b) => b.id === current)?.email ?? "any of their mailboxes"}.`)))
+                          if (r) {
+                            setSender("")
+                            setMailbox(null)
+                            s.reload()
+                          }
+                        }}
+                      >
+                        Save sender
+                      </Button>
+                    </>
+                  )
+                })()}
                 <Button size="sm" variant="outline" disabled={busy || !d.configured.webhookSecret || !d.configured.webhookUrl} onClick={async () => (await run(() => attempt(() => api.post("/outreach/webhook"), "Webhook registered in lemlist."))) && s.reload()}>
                   <Webhook /> {d.hook ? "Register the webhook again" : "Register the webhook"}
                 </Button>
               </div>
             )}
           </Group>
+
+          <DomainHealth />
 
           <Group title="Sending automatically" hint="What goes out when is now set per pipeline stage: the email sequence on Target, the booking emails (with reminders) on Warm.">
             <p className="text-sm">
