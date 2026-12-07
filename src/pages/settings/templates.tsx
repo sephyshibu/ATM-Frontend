@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, BadgeCheck, Eye, Pencil, Plus, Trash2 } from "lucide-react"
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, BadgeCheck, Eye, Mail, Pencil, Plus, Trash2, X } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
 import { Chip } from "@/components/common/chip"
@@ -14,19 +14,43 @@ import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
 import { dateLabel } from "@/lib/format"
 import { useSession } from "@/lib/session"
-import type { Brand, MergeField, TemplateDetail, TemplateKind, TemplatePreview, TemplateStep, TemplateSummary, TemplateVersion } from "@/lib/types"
+import type { Brand, MergeField, StepChannel, TemplateDetail, TemplateKind, TemplatePreview, TemplateStep, TemplateSummary, TemplateVersion } from "@/lib/types"
 
 import { attempt, Group, LoadError, Loading, SectionCard, useBusy } from "./shared"
 
-// Email templates: outreach sequences (7 emails) and booking emails (email 1 and the reminder). Every edit is a
+// Email templates: outreach sequences (1–15 steps: emails and LinkedIn actions, each waiting its days after the
+// previous step; a reply stops the rest) and booking emails (email 1 and the reminder). Every edit is a
 // draft version; anyone with "Approve templates" approves it (its author too: recorded as self-approved); only the approved version is used, and a newer
 // approval replaces it for future contacts only. Which brand gets which template is set in Template matrix.
 
 const KIND: Record<TemplateKind, { title: string; hint: string; steps: number }> = {
-  sequence: { title: "Outreach sequences", hint: "7 emails each. The first goes on the release day; each next one waits the days you set.", steps: 7 },
+  sequence: { title: "Outreach sequences", hint: "Emails and LinkedIn steps. The first goes on the release day; each next one waits the days you set after the previous step. A reply stops the rest for that person, so a step after a wait means \u201cif no reply by then\u201d.", steps: 7 },
   booking: { title: "Booking emails", hint: "Email 1 with the booking link, and the reminder (sent after the working days in Configuration → Booking emails).", steps: 2 },
 }
-const STEP_NAMES: Record<TemplateKind, (i: number) => string> = { sequence: (i) => `Email ${i + 1}`, booking: (i) => (i === 0 ? "Booking email 1" : "Booking reminder") }
+/** LinkedIn's limit for a connection request's note. */
+const INVITE_NOTE_MAX = 200
+const CHANNELS: { value: StepChannel; label: string; hint: string }[] = [
+  { value: "email", label: "Email", hint: "" },
+  { value: "linkedin_visit", label: "LinkedIn: visit profile", hint: "A warm-up: lemlist visits their profile from the sender's LinkedIn. No text." },
+  { value: "linkedin_invite", label: "LinkedIn: connection request", hint: `An optional note, up to ${INVITE_NOTE_MAX} characters (LinkedIn's limit).` },
+  { value: "linkedin_message", label: "LinkedIn: message", hint: "Sent once they're connected with the sender on LinkedIn." },
+]
+const channelOf = (s: { channel?: StepChannel }) => s.channel ?? "email"
+/** A step's name: booking emails by role; in a sequence, emails numbered among the emails, LinkedIn steps by action. */
+const stepName = (kind: TemplateKind, steps: TemplateStep[], i: number) => {
+  if (kind === "booking") return i === 0 ? "Booking email 1" : "Booking reminder"
+  const c = channelOf(steps[i])
+  if (c !== "email") return CHANNELS.find((x) => x.value === c)!.label
+  return `Email ${steps.slice(0, i + 1).filter((x) => channelOf(x) === "email").length}`
+}
+const newStep = (channel: StepChannel): TemplateStep =>
+  channel === "email"
+    ? { channel, subject: "Re: {{brandName}} in Asia", body: "Hi {{firstName|there}},\n\n…\n\n{{senderFirstName}}", delayDays: 3 }
+    : channel === "linkedin_invite"
+      ? { channel, subject: "", body: "Hi {{firstName|there}}, I work with {{category|brands}} brands growing in Asia. Happy to connect.", delayDays: 3 }
+      : channel === "linkedin_message"
+        ? { channel, subject: "", body: "Thanks for connecting, {{firstName|there}}. …\n\n{{senderFirstName}}", delayDays: 2 }
+        : { channel, subject: "", body: "", delayDays: 1 }
 const STATUS: Record<TemplateVersion["status"], { tone: (typeof TONES)[keyof typeof TONES]; label: string }> = {
   draft: { tone: TONES.AMBER, label: "Draft" },
   approved: { tone: TONES.GREEN, label: "In use" },
@@ -208,6 +232,12 @@ function TemplateEditor({ id, kind: newKind, onClose, onSaved }: { id?: string; 
   }
 
   const setStep = (i: number, patch: Partial<TemplateStep>) => setSteps((all) => all.map((s, j) => (j === i ? { ...s, ...patch } : s)))
+  const moveStep = (i: number, by: -1 | 1) =>
+    setSteps((all) => {
+      const next = [...all]
+      ;[next[i], next[i + by]] = [next[i + by], next[i]]
+      return next
+    })
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -262,23 +292,80 @@ function TemplateEditor({ id, kind: newKind, onClose, onSaved }: { id?: string; 
                 <VersionView kind={kind} v={shown} />
               ) : (
                 <>
-                  {steps.map((s, i) => (
-                    <div key={i} className="flex flex-col gap-2 rounded-lg border p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold">{STEP_NAMES[kind](i)}</span>
-                        {kind === "sequence" && i > 0 && (
-                          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                            Wait
-                            <Input type="number" min={1} max={60} value={s.delayDays} onChange={(e) => setStep(i, { delayDays: Number(e.target.value) })} className="h-7 w-16 text-foreground" />
-                            days after the previous email
-                          </label>
+                  {steps.map((s, i) => {
+                    const ch = kind === "sequence" ? channelOf(s) : "email"
+                    const noteLength = s.body.replace(/\{\{[^}]*\}\}/g, "").length
+                    return (
+                      <div key={i} className="flex flex-col gap-2 rounded-lg border p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 text-sm font-semibold">
+                            {ch === "email" ? <Mail className="size-4 text-muted-foreground" /> : <span aria-label="LinkedIn" className="inline-flex size-4 items-center justify-center rounded-[3px] bg-[#0a66c2] text-[9px] leading-none font-bold text-white">in</span>}
+                            {kind === "sequence" && <span className="text-xs font-normal text-muted-foreground">{i + 1}.</span>}
+                            {stepName(kind, steps, i)}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {kind === "sequence" && i > 0 && (
+                              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                Wait
+                                <Input type="number" min={ch === "email" ? 1 : 0} max={60} value={s.delayDays} onChange={(e) => setStep(i, { delayDays: Number(e.target.value) })} className="h-7 w-16 text-foreground" />
+                                days after the previous step
+                              </label>
+                            )}
+                            {kind === "sequence" && i === 0 && <span className="text-xs text-muted-foreground">On the release day</span>}
+                            {kind === "sequence" && (
+                              <>
+                                <Button variant="ghost" size="icon-xs" aria-label="Move up" disabled={i === 0} onClick={() => moveStep(i, -1)}>
+                                  <ArrowUp />
+                                </Button>
+                                <Button variant="ghost" size="icon-xs" aria-label="Move down" disabled={i === steps.length - 1} onClick={() => moveStep(i, 1)}>
+                                  <ArrowDown />
+                                </Button>
+                                <Button variant="ghost" size="icon-xs" aria-label="Remove step" disabled={steps.length === 1} onClick={() => setSteps((all) => all.filter((_, j) => j !== i))}>
+                                  <X />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        {kind === "sequence" && (
+                          <select
+                            value={ch}
+                            onChange={(e) => {
+                              const c = e.target.value as StepChannel
+                              const fresh = newStep(c)
+                              setStep(i, { channel: c, subject: c === "email" ? s.subject || fresh.subject : "", body: c === "linkedin_visit" ? "" : s.body || fresh.body })
+                            }}
+                            className="h-8 w-64 rounded-md border bg-background px-2 text-sm"
+                            aria-label="What this step does"
+                          >
+                            {CHANNELS.map((c) => (
+                              <option key={c.value} value={c.value}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
                         )}
-                        {kind === "sequence" && i === 0 && <span className="text-xs text-muted-foreground">On the release day</span>}
+                        {ch !== "email" && <p className="text-xs text-muted-foreground">{CHANNELS.find((c) => c.value === ch)!.hint}</p>}
+                        {ch === "email" && <Input value={s.subject} onChange={(e) => setStep(i, { subject: e.target.value })} placeholder="Subject" maxLength={200} className="h-8 text-foreground" />}
+                        {ch !== "linkedin_visit" && <Textarea value={s.body} onChange={(e) => setStep(i, { body: e.target.value })} placeholder={ch === "email" ? "The email" : ch === "linkedin_invite" ? "The note (optional)" : "The message"} className={`${ch === "email" ? "min-h-32" : "min-h-20"} font-mono text-[13px] text-foreground`} />}
+                        {ch === "linkedin_invite" && (
+                          <span className={`text-xs ${noteLength > INVITE_NOTE_MAX ? "text-destructive" : "text-muted-foreground"}`}>
+                            {noteLength}/{INVITE_NOTE_MAX} characters (merge fields not counted; the preview checks the filled-in note)
+                          </span>
+                        )}
                       </div>
-                      <Input value={s.subject} onChange={(e) => setStep(i, { subject: e.target.value })} placeholder="Subject" maxLength={200} className="h-8 text-foreground" />
-                      <Textarea value={s.body} onChange={(e) => setStep(i, { body: e.target.value })} placeholder="The email" className="min-h-32 font-mono text-[13px] text-foreground" />
+                    )
+                  })}
+                  {kind === "sequence" && steps.length < 15 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs text-muted-foreground">Add a step:</span>
+                      {CHANNELS.map((c) => (
+                        <Button key={c.value} size="sm" variant="outline" onClick={() => setSteps((all) => [...all, newStep(c.value)])}>
+                          <Plus /> {c.label}
+                        </Button>
+                      ))}
                     </div>
-                  ))}
+                  )}
                   {kind === "sequence" && (
                     <Field label="Back-up opening line (used in place of {{touchOne}} when a brand has no verified touch-one observation)">
                       <Textarea value={openingFallback} onChange={(e) => setOpeningFallback(e.target.value)} className="min-h-16 text-foreground" />
@@ -429,11 +516,14 @@ function VersionView({ kind, v }: { kind: TemplateKind; v: TemplateVersion }) {
       {v.steps.map((s, i) => (
         <div key={i} className="flex flex-col gap-1 rounded-lg border p-3">
           <span className="flex items-center justify-between text-xs">
-            <span className="font-semibold">{STEP_NAMES[kind](i)}</span>
-            <span className="text-muted-foreground">{i === 0 ? "On the release day" : kind === "booking" ? "After the reminder wait (Configuration)" : `${s.delayDays} days after the previous email`}</span>
+            <span className="flex items-center gap-1.5 font-semibold">
+              {channelOf(s) === "email" ? <Mail className="size-3.5 text-muted-foreground" /> : <span aria-label="LinkedIn" className="inline-flex size-4 items-center justify-center rounded-[3px] bg-[#0a66c2] text-[9px] leading-none font-bold text-white">in</span>}
+              {stepName(kind, v.steps, i)}
+            </span>
+            <span className="text-muted-foreground">{i === 0 ? "On the release day" : kind === "booking" ? "After the reminder wait (Configuration)" : `${s.delayDays} days after the previous step`}</span>
           </span>
-          <span className="font-medium">{s.subject}</span>
-          <span className="text-sm whitespace-pre-wrap text-muted-foreground">{s.body}</span>
+          {s.subject && <span className="font-medium">{s.subject}</span>}
+          {channelOf(s) === "linkedin_visit" ? <span className="text-sm text-muted-foreground">Visits their LinkedIn profile.</span> : <span className="text-sm whitespace-pre-wrap text-muted-foreground">{s.body || (channelOf(s) === "linkedin_invite" ? "(no note)" : "")}</span>}
         </div>
       ))}
       {kind === "sequence" && (

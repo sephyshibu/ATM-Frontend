@@ -138,7 +138,7 @@ function OutreachCard({ kind, o, canSend, busy, waiting, onSend }: { kind: Templ
               <li key={e.id} className="relative text-sm">
                 <span className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-primary/60" />
                 <span className="font-medium">{e.label}</span>
-                {e.step ? <span className="text-muted-foreground"> · email {e.step}</span> : null}
+                {e.step ? <span className="text-muted-foreground"> · step {e.step}</span> : null}
                 <span className="text-muted-foreground"> · {new Date(e.at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
                 {e.outcome && <span className="block text-xs text-muted-foreground">{e.outcome}</span>}
               </li>

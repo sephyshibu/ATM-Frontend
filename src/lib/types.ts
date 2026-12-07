@@ -533,7 +533,9 @@ export type StorageStatus = { configured: boolean; bucket: string | null; region
 // ---------------------------------------------------------------- Email templates (Step 8)
 
 export type TemplateKind = "sequence" | "booking"
-export type TemplateStep = { subject: string; body: string; delayDays: number }
+/** A sequence step: an email, or a LinkedIn action from the sender's LinkedIn (absent: an email). */
+export type StepChannel = "email" | "linkedin_visit" | "linkedin_invite" | "linkedin_message"
+export type TemplateStep = { channel?: StepChannel; subject: string; body: string; delayDays: number }
 
 export type TemplateSummary = {
   id: string
@@ -588,7 +590,7 @@ export type TemplateRule = {
   updatedAt: string
 }
 
-export type RenderedStep = { step: number; name: string; delayDays: number; delayUnit?: string; subject: string; body: string }
+export type RenderedStep = { step: number; channel?: StepChannel; name: string; delayDays: number; delayUnit?: string; subject: string; body: string }
 
 export type BrandTemplates = {
   contact: { id: string; name: string; email: string | null; why: string | null } | null
