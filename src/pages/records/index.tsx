@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useRecordOptions } from "@/lib/records"
 import { useSession } from "@/lib/session"
 
+import { FindPeople } from "./find-people"
 import { BrandsList, OrganisationsList, PeopleList } from "./lists"
 
 // Records: the brands ATM may work with, the organisations (legal entities) that own them and the people there. ?tab=… opens a list.
@@ -12,6 +13,7 @@ const TABS = [
   { key: "brands", title: "Brands", List: BrandsList },
   { key: "organisations", title: "Organisations", List: OrganisationsList },
   { key: "people", title: "People", List: PeopleList },
+  { key: "find", title: "Find people (Clay)", List: FindPeople },
 ]
 
 export function RecordsPage() {
