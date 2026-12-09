@@ -14,6 +14,7 @@ import { PublicFormPage } from "@/pages/forms/public-form"
 import { EnquiriesPage } from "@/pages/enquiries"
 import { InvitePage } from "@/pages/invite"
 import { LeadsPage } from "@/pages/leads"
+import { ReviewPage } from "@/pages/leads/review-page"
 import { LoginPage } from "@/pages/login"
 import { MeetingsPage } from "@/pages/meetings"
 import { NoAccessPage } from "@/pages/no-access"
@@ -36,6 +37,7 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <Home /> },
       { path: "/leads", element: <LeadsPage /> },
+      { path: "/review", element: <ReviewPage /> },
       { path: "/records", element: <RecordsPage /> },
       { path: "/records/brands/:id", element: <BrandPage /> },
       { path: "/records/organisations/:id", element: <OrganisationPage /> },

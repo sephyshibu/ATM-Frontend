@@ -39,6 +39,7 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
   const [phone, setPhone] = useState(person?.phone ?? "")
   const [linkedinUrl, setLinkedin] = useState(person?.linkedinUrl ?? "")
   const [country, setCountry] = useState(person?.country ?? "")
+  const [timezone, setTimezone] = useState(person?.timezone ?? "")
   const [buyingRoleCode, setRole] = useState(person?.buyingRoleCode ?? "")
   const [consentCode, setConsent] = useState(person?.consentCode ?? "")
   const [notes, setNotes] = useState(person?.notes ?? "")
@@ -47,6 +48,11 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
   const [busy, run] = useBusy()
   const [custom, setCustom] = useState<Record<string, unknown>>(person?.custom ?? {})
 
+  // Every IANA time zone this browser knows; empty = the one their country uses.
+  const zones = useMemo(() => {
+    const all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? []
+    return all.map((z) => ({ value: z, label: z.replace(/_/g, " "), hint: "" }))
+  }, [])
   const countries = useMemo(() => (options?.countries ?? []).map((c) => ({ value: c, label: countryName(c), hint: c })).sort((a, b) => a.label.localeCompare(b.label)), [options])
   const pick = (list: keyof RecordOptions["lists"], keep?: string | null) => (options?.lists[list] ?? []).filter((o) => !o.retired || o.code === keep).map((o) => ({ value: o.code, label: o.label }))
   const activeBrands = (org.data?.brands ?? []).filter((b) => !b.archivedAt)
@@ -85,7 +91,7 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
   const save = async () => {
     setTried(true)
     if (error) return
-    const fields = { firstName: firstName.trim(), lastName: lastName.trim(), jobTitle: jobTitle.trim(), email, emailStatus, phone, linkedinUrl, country, buyingRoleCode, consentCode, notes, custom: customPayload(customFields, custom) }
+    const fields = { firstName: firstName.trim(), lastName: lastName.trim(), jobTitle: jobTitle.trim(), email, emailStatus, phone, linkedinUrl, country, timezone, buyingRoleCode, consentCode, notes, custom: customPayload(customFields, custom) }
     const r = await run(() =>
       attempt(
         () => (person ? api.patch<PersonRow>(`/records/people/${person.id}`, fields) : api.post<PersonRow>("/records/people", { ...fields, organisationId: orgId, brandIds })),
@@ -147,6 +153,10 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
           </Field>
           <Field label="Country">
             <SearchPick options={countries} value={country} onChange={setCountry} aria-label="Country" />
+          </Field>
+          <Field label="Time zone">
+            <SearchPick options={zones} value={timezone} onChange={setTimezone} aria-label="Time zone" />
+            <span className="text-[11px] text-muted-foreground">Empty: the country's time zone. Outreach goes at the start of their working day.</span>
           </Field>
           <Field label="LinkedIn profile" className="col-span-2">
             <Input value={linkedinUrl} onChange={(e) => setLinkedin(e.target.value)} placeholder="linkedin.com/in/…" className="h-8 text-foreground" />

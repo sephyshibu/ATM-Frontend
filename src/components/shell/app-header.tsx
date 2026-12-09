@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils"
 
 const AREAS = [
   { to: "/leads", label: "Leads", permission: "records.view" },
+  { to: "/review", label: "Review & launch", permission: "records.view" },
   { to: "/records", label: "Records", permission: "records.view" },
   { to: "/enquiries", label: "Enquiries", permission: "outreach.triage" },
   { to: "/meetings", label: "Meetings", permission: "records.view" },

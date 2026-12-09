@@ -1,4 +1,5 @@
-import { ChevronRight, CircleAlert, FlaskConical, Play, Shuffle, Undo2 } from "lucide-react"
+import { CalendarClock, ChevronRight, CircleAlert, FlaskConical, Play, Shuffle, Undo2 } from "lucide-react"
+import { Link } from "react-router-dom"
 import { useState } from "react"
 
 import { MoreMenu } from "@/components/common/more-menu"
@@ -290,6 +291,7 @@ function PipelinePath({ lead, pipeline, canEdit, options, onChanged }: { lead: L
           ))}
         </ul>
       )}
+      {pipeline.release && <ReleaseLine release={pipeline.release} />}
       {pipeline.waitingReply && <p className="text-xs text-muted-foreground">{pipeline.waitingReply}</p>}
       {pipeline.missing.length > 0 && !lead.closed && (
         <p className="text-xs text-[#93370d]">
@@ -445,6 +447,31 @@ function LeadForms({ lead, canSend }: { lead: LeadDetail; canSend: boolean }) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Where the lead's outreach is on Review & launch, with a link that opens it there. */
+function ReleaseLine({ release: r }: { release: NonNullable<LeadPipeline["release"]> }) {
+  const day = (d: string | null) => (d ? dateLabel(d) : "no date yet")
+  const tone =
+    r.status === "review" ? "border-[#fedf89] bg-[#fffaeb] text-[#b54708]" : r.status === "scheduled" ? "border-[#b2ddff] bg-[#eff8ff] text-[#175cd3]" : r.status === "released" ? "border-[#abefc6] bg-[#ecfdf3] text-[#067647]" : "border-border bg-muted/40 text-muted-foreground"
+  const text =
+    r.status === "review"
+      ? "Outreach waiting for review: nothing is sent until it's approved with a launch date."
+      : r.status === "scheduled"
+        ? `Outreach approved${r.approvedBy ? ` by ${r.approvedBy}` : ""}: the first email goes on ${day(r.launchDate)}.`
+        : r.status === "released"
+          ? `Outreach sent to lemlist${r.releasedAt ? ` on ${dateLabel(r.releasedAt)}` : ""}${r.launchDate ? ` (launch date ${day(r.launchDate)})` : ""}.`
+          : `Outreach not sent${r.note ? `: ${r.note}` : "."}`
+  return (
+    <div className={cn("flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs", tone)}>
+      <CalendarClock className="size-3.5 shrink-0" aria-hidden />
+      <span>{text}</span>
+      {r.error && <span className="text-[#b42318]">{r.error}</span>}
+      <Link to={`/review?open=${r.id}`} className="ml-auto font-medium underline underline-offset-2">
+        {r.status === "review" ? "Review now" : "Open in Review & launch"}
+      </Link>
     </div>
   )
 }

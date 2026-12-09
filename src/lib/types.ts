@@ -242,6 +242,8 @@ export type Person = Audited & {
   phone: string | null
   linkedinUrl: string | null
   country: string | null
+  /** IANA time zone set by hand; null: the country's. */
+  timezone?: string | null
   buyingRoleCode: string | null
   consentCode: string | null
   notes: string
@@ -359,6 +361,8 @@ export type LeadPipeline = {
   missing: string[]
   /** At a step that sends its own emails: what moves the lead on (an Interested reply). */
   waitingReply?: string | null
+  /** Review & launch: the lead's latest outreach review. */
+  release?: { id: string; status: "review" | "scheduled" | "released" | "cancelled"; launchDate: string | null; approvedBy: string | null; releasedAt: string | null; note: string | null; error: string | null } | null
 }
 
 // ---------------------------------------------------------------- Pipelines
