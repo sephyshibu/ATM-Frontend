@@ -1,4 +1,4 @@
-import { FileSpreadsheet, Plus } from "lucide-react"
+import { FileSpreadsheet, Plus, Sparkles } from "lucide-react"
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 
@@ -14,6 +14,7 @@ import type { BrandRow, Organisation, PersonRow, RecordOptions, TagRef } from "@
 
 import { LoadError, Loading } from "../settings/shared"
 import { BrandDialog } from "./brand-dialog"
+import { EnrichDialog } from "./clay-enrich"
 import { ImportWizard } from "./import-wizard"
 import { OrganisationDialog } from "./organisation-dialog"
 import { PersonActions } from "./person-actions"
@@ -51,6 +52,7 @@ export function BrandsList({ options }: { options?: RecordOptions }) {
   const [archived, setArchived] = useState(false)
   const [importing, setImporting] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [enriching, setEnriching] = useState(false)
   const rows = useApi<BrandRow[]>(`/records/brands${archived ? "?archived=true" : ""}`)
   const data = rows.data ?? []
   const label = (list: keyof RecordOptions["lists"], code: string | null) => optionLabel(options, list, code)
@@ -83,11 +85,17 @@ export function BrandsList({ options }: { options?: RecordOptions }) {
             <FileSpreadsheet /> Import
           </Button>
         )}
+        {can("records.edit") && !archived && shown.length > 0 && (
+          <Button size="sm" variant="outline" onClick={() => setEnriching(true)}>
+            <Sparkles /> Enrich with Clay
+          </Button>
+        )}
         {can("records.edit") && (
           <Button size="sm" onClick={() => setAdding(true)}>
             <Plus /> Add brand
           </Button>
         )}
+        {enriching && <EnrichDialog brands={shown.map((b) => ({ id: b.id, name: b.name, domain: b.domain }))} onClose={() => setEnriching(false)} />}
       </ListToolbar>
       {rows.error ? (
         <LoadError message={rows.error} retry={rows.reload} />

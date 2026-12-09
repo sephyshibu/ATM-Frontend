@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Plus, Star, UserPlus } from "lucide-react"
+import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Plus, Sparkles, Star, UserPlus } from "lucide-react"
 import { useState } from "react"
 import { Link, Navigate, useParams } from "react-router-dom"
 
@@ -24,6 +24,7 @@ import { ProductsCard } from "./products-card"
 import { ArchivePanel, Card, EmailStatus, HistoryList, Row } from "./shared"
 import { CustomFieldRows, fieldsFor } from "./custom-fields"
 import { BrandEmails } from "./brand-emails"
+import { BrandClayCard, EnrichDialog } from "./clay-enrich"
 import { KbChip, KnowledgeCard } from "./knowledge-card"
 import { TagChips } from "./tags"
 
@@ -39,6 +40,7 @@ export function BrandPage() {
   const history = useApi<AuditEntry[]>(tab === "history" ? `/records/brands/${id}/history` : null)
   const [editing, setEditing] = useState(false)
   const [addingPerson, setAddingPerson] = useState(false)
+  const [enriching, setEnriching] = useState(false)
 
   if (!can("records.view")) return <Navigate to="/no-access" replace />
   if (brand.error) return <LoadError message={brand.error} retry={brand.reload} />
@@ -91,6 +93,11 @@ export function BrandPage() {
             <TagChips tags={b.tags} className="mt-1" />
           </div>
           <div className="flex items-center gap-1.5">
+            {editable && (
+              <Button variant="outline" size="sm" onClick={() => setEnriching(true)}>
+                <Sparkles /> Enrich with Clay
+              </Button>
+            )}
             {editable && (
               <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
                 <Pencil /> Edit
@@ -181,6 +188,8 @@ export function BrandPage() {
           <ProductsCard brand={b} options={o} onChanged={refresh} />
           </div>
 
+          <BrandClayCard brand={b} edit={editable} />
+
           <Card
             title={`People (${b.people.length})`}
             action={
@@ -232,6 +241,7 @@ export function BrandPage() {
         </TabsContent>
       </Tabs>
 
+      {enriching && <EnrichDialog brands={[{ id: b.id, name: b.name, domain: b.domain }]} onClose={() => setEnriching(false)} />}
       <BrandDialog
         open={editing}
         brand={b}

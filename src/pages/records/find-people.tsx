@@ -24,7 +24,7 @@ import { EmptyList } from "./shared"
 // fields, one email one brand). Searches and email lookups use Clay credits.
 
 type Status = { configured: boolean; keyHint: string | null; workEmailRoutine: boolean; peopleRoutine: boolean }
-type SearchRow = { id: string; kind: "icp" | "company" | "contact"; label: string; status: "running" | "done" | "failed"; error: string | null; found: number; hasMore: boolean; createdAt: string; createdByLabel: string; results: number }
+type SearchRow = { id: string; kind: "icp" | "company" | "contact" | "brands"; label: string; status: "running" | "done" | "failed"; error: string | null; found: number; hasMore: boolean; createdAt: string; createdByLabel: string; results: number }
 type Result = {
   id: string
   fullName: string
@@ -40,13 +40,14 @@ type Result = {
   emailNote: string | null
   status: "new" | "added" | "dismissed"
   personId: string | null
+  forBrandId: string | null
   brandId: string | null
   brandName: string | null
   inCrm: string | null
 }
 type SearchDetail = Omit<SearchRow, "results"> & { query: string; results: Result[] }
 
-const KIND_LABEL: Record<SearchRow["kind"], string> = { icp: "ICP search", company: "Company → people", contact: "Contact → email" }
+const KIND_LABEL: Record<SearchRow["kind"], string> = { icp: "ICP search", company: "Company → people", contact: "Contact → email", brands: "Brand enrich" }
 const MODES = [
   { key: "icp", label: "ICP search" },
   { key: "company", label: "Company → people" },
@@ -454,7 +455,7 @@ function EmailCell({ r }: { r: Result }) {
 
 function AddDialog({ result, options, onClose }: { result: Result; options?: RecordOptions; onClose: () => void }) {
   const brands = useApi<BrandRow[]>("/records/brands")
-  const [brandId, setBrandId] = useState("")
+  const [brandId, setBrandId] = useState(result.forBrandId ?? "")
   const [firstName, setFirst] = useState(result.firstName)
   const [lastName, setLast] = useState(result.lastName)
   const [jobTitle, setTitle] = useState(result.title)
