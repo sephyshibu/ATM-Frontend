@@ -362,7 +362,7 @@ export type LeadPipeline = {
   /** At a step that sends its own emails: what moves the lead on (an Interested reply). */
   waitingReply?: string | null
   /** Review & launch: the lead's latest outreach review. */
-  release?: { id: string; status: "review" | "scheduled" | "released" | "cancelled"; launchDate: string | null; approvedBy: string | null; releasedAt: string | null; note: string | null; error: string | null } | null
+  release?: { id: string; kind?: "sequence" | "booking" | "nurture" | "step"; status: "review" | "scheduled" | "released" | "cancelled"; launchDate: string | null; approvedBy: string | null; releasedAt: string | null; note: string | null; error: string | null } | null
 }
 
 // ---------------------------------------------------------------- Pipelines

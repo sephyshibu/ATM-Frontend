@@ -454,16 +454,17 @@ function LeadForms({ lead, canSend }: { lead: LeadDetail; canSend: boolean }) {
 /** Where the lead's outreach is on Review & launch, with a link that opens it there. */
 function ReleaseLine({ release: r }: { release: NonNullable<LeadPipeline["release"]> }) {
   const day = (d: string | null) => (d ? dateLabel(d) : "no date yet")
+  const what = r.kind === "booking" ? "Booking emails" : r.kind === "nurture" ? "Nurture emails" : r.kind === "step" ? "Step emails" : "Outreach"
   const tone =
     r.status === "review" ? "border-[#fedf89] bg-[#fffaeb] text-[#b54708]" : r.status === "scheduled" ? "border-[#b2ddff] bg-[#eff8ff] text-[#175cd3]" : r.status === "released" ? "border-[#abefc6] bg-[#ecfdf3] text-[#067647]" : "border-border bg-muted/40 text-muted-foreground"
   const text =
     r.status === "review"
-      ? "Outreach waiting for review: nothing is sent until it's approved with a launch date."
+      ? `${what} waiting for review: nothing is sent until it's approved with a launch date.`
       : r.status === "scheduled"
-        ? `Outreach approved${r.approvedBy ? ` by ${r.approvedBy}` : ""}: the first email goes on ${day(r.launchDate)}.`
+        ? `${what} approved${r.approvedBy ? ` by ${r.approvedBy}` : ""}: the first email goes on ${day(r.launchDate)}.`
         : r.status === "released"
-          ? `Outreach sent to lemlist${r.releasedAt ? ` on ${dateLabel(r.releasedAt)}` : ""}${r.launchDate ? ` (launch date ${day(r.launchDate)})` : ""}.`
-          : `Outreach not sent${r.note ? `: ${r.note}` : "."}`
+          ? `${what} sent to lemlist${r.releasedAt ? ` on ${dateLabel(r.releasedAt)}` : ""}${r.launchDate ? ` (launch date ${day(r.launchDate)})` : ""}.`
+          : `${what} not sent${r.note ? `: ${r.note}` : "."}`
   return (
     <div className={cn("flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs", tone)}>
       <CalendarClock className="size-3.5 shrink-0" aria-hidden />

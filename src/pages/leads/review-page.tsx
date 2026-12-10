@@ -23,10 +23,14 @@ import { attempt, LoadError, Loading, useBusy } from "../settings/shared"
 // launch date (next Monday by default) and approves. The first email goes to lemlist on the launch date.
 
 type Status = "review" | "scheduled" | "released" | "cancelled"
+type Kind = "sequence" | "booking" | "nurture" | "step"
+const KIND_TONE: Record<Kind, typeof BLUE> = { sequence: BLUE, booking: GREEN, nurture: AMBER, step: MUTED }
 type Row = {
   id: string
   leadId: string
   status: Status
+  kind: Kind
+  kindLabel: string
   brand: { id: string; name: string; domain: string | null } | null
   template: string | null
   extraSteps: number
@@ -45,6 +49,8 @@ type ExtraStep = { subject: string; body: string; delayDays: number; after?: num
 type StepEdit = { step: number; subject: string; body: string }
 type TemplateEmail = { step: number; name: string; channel: string; subject: string; body: string; delayDays: number }
 type Detail = {
+  kind: Kind
+  kindLabel: string
   release: { id: string; leadId: string; status: Status; templateId: string | null; extraSteps: ExtraStep[]; stepEdits: StepEdit[]; launchDate: string | null; note: string | null; error: string | null; approvedBy: string | null; approvedAt: string | null; releasedAt: string | null }
   brand: { id: string; name: string; domain: string | null } | null
   contact: { id: string; name: string; email: string | null; why: string | null } | null
@@ -159,7 +165,10 @@ export function ReviewPage() {
                     />
                   )}
                   <button type="button" onClick={() => setOpen(r.id)} className="flex min-w-0 flex-1 flex-col text-left">
-                    <span className="truncate font-medium hover:underline">{r.brand?.name ?? "Brand"}</span>
+                    <span className="flex items-center gap-2 truncate font-medium hover:underline">
+                      {r.brand?.name ?? "Brand"}
+                      <Chip tone={KIND_TONE[r.kind] ?? BLUE}>{r.kindLabel}</Chip>
+                    </span>
                     <span className="truncate text-xs text-muted-foreground">
                       {r.template ?? "Template matrix"}
                       {r.extraSteps ? ` · +${r.extraSteps} email${r.extraSteps === 1 ? "" : "s"}` : ""}
@@ -236,6 +245,7 @@ function ReviewDialog({ id, approver, onClose }: { id: string; approver: boolean
             ) : (
               "Review"
             )}
+            {d.data && <Chip tone={KIND_TONE[d.data.kind] ?? BLUE}>{d.data.kindLabel}</Chip>}
             {r && <Chip tone={STATUS_CHIP[r.status].tone}>{STATUS_CHIP[r.status].label}</Chip>}
           </DialogTitle>
           <DialogDescription>
