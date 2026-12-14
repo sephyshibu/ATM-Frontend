@@ -1,7 +1,8 @@
-import { CircleCheck, Inbox, Plus } from "lucide-react"
+import { CircleCheck, Plus } from "lucide-react"
 import { useState } from "react"
 import { Link, Navigate } from "react-router-dom"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { Field } from "@/components/common/form"
 import { SearchPick } from "@/components/common/search-pick"
@@ -42,7 +43,7 @@ export function EnquiriesPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-0.5">
         <h1 className="text-lg font-semibold">Enquiries</h1>
-        <p className="text-sm text-muted-foreground">Answers to the website's enquiry forms (Settings → Forms). Accept a fit to put its lead at Warm; the Warm stage of its pipeline sends the booking link.</p>
+        <p className="text-sm text-muted-foreground">Answers from the website's enquiry forms.</p>
       </div>
       <div className="flex gap-1 border-b">
         {TABS.map((t) => (
@@ -56,10 +57,7 @@ export function EnquiriesPage() {
       ) : !list.data ? (
         <Loading />
       ) : !list.data.length ? (
-        <div className="flex flex-col items-center gap-2 rounded-lg border bg-card py-12 text-sm text-muted-foreground">
-          <Inbox className="size-6" />
-          {tab === "new" ? "Nothing waiting for triage." : "No enquiries here yet."}
-        </div>
+        <EmptyState className="border-solid bg-card py-12">{tab === "new" ? "Nothing waiting for triage." : "No enquiries here yet."}</EmptyState>
       ) : (
         <ul className="flex flex-col gap-3">
           {list.data.map((e) => (
@@ -165,7 +163,7 @@ function AcceptDialog({ e, onClose, onDone }: { e: Enquiry; onClose: () => void;
           <DialogHeader>
             <DialogTitle>Accept the enquiry</DialogTitle>
             <DialogDescription>
-              The brand's lead goes to Warm in the pipeline; its Warm stage's actions run (the booking link). {e.contact.email} becomes the brand's contact{e.matches.person ? ` (already ${e.matches.person.name})` : " (added as a new person)"}.
+              The lead moves to Warm and gets the booking link. {e.contact.email} becomes the contact{e.matches.person ? ` (already ${e.matches.person.name})` : " (new person)"}.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">

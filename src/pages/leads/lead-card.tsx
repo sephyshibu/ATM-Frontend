@@ -2,6 +2,7 @@ import { CalendarClock, ChevronRight, CircleAlert, FlaskConical, Play, Shuffle, 
 import { Link } from "react-router-dom"
 import { useState } from "react"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { MoreMenu } from "@/components/common/more-menu"
 import { NotePanel } from "@/components/common/panels"
 import { SearchPick } from "@/components/common/search-pick"
@@ -59,7 +60,7 @@ export function LeadCard({ brand, options }: { brand: BrandDetail; options?: Rec
       ) : !leads.data ? (
         <p className="text-muted-foreground">Loading…</p>
       ) : !current ? (
-        <p className="text-muted-foreground">No lead yet. {brand.organisation.excluded ? `${brand.organisation.name} is excluded, so no lead can be opened.` : "Open one to start the journey at Register."}</p>
+        <EmptyState size="sm" bordered={false}>No lead yet. {brand.organisation.excluded ? `${brand.organisation.name} is excluded, so no lead can be opened.` : "Open one to start the journey at Register."}</EmptyState>
       ) : (
         <div className="flex flex-col gap-4">
           <LeadView lead={current} brand={brand} options={options} journey={journey.data} onChanged={() => void leads.reload()} />

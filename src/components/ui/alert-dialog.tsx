@@ -1,5 +1,5 @@
 import * as React from "react"
-import { cn, textOf } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 import { usePortalContainer } from "@/components/device/phone-frame"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
@@ -138,9 +138,8 @@ function AlertDialogDescription({
   return (
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
-      title={textOf(props.children) || undefined}
       className={cn(
-        "max-w-full min-w-0 justify-self-stretch truncate text-sm text-muted-foreground [contain:inline-size] *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "max-w-full min-w-0 justify-self-stretch text-sm text-balance break-words text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className
       )}
       {...props}

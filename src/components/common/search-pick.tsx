@@ -1,14 +1,16 @@
-import { Check, ChevronDown, Search, X } from "lucide-react"
+import { Check, ChevronDown, Plus, Search, X } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { CountryFlag } from "@/components/common/country-flag"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 
 // A dropdown with a search box, for long lists (countries, organisations, people). One value, or several.
 
-export type PickOption = { value: string; label: string; hint?: string }
+/** `flag`: a two-letter country code, shown as a flag before the label. `icon`: an icon shown there instead. */
+export type PickOption = { value: string; label: string; hint?: string; flag?: string; icon?: React.ComponentType<{ className?: string }> }
 
 type Common = {
   options: PickOption[]
@@ -16,33 +18,48 @@ type Common = {
   /** Shown as the first row when nothing matches the search, e.g. "Add a new company". */
   onCreate?: (typed: string) => void
   createLabel?: (typed: string) => string
+  /** With onCreate: an "Add …" row that is always shown at the top, even before typing. */
+  addLabel?: string
   disabled?: boolean
   className?: string
   "aria-label"?: string
 }
 
-function OptionList({ options, query, selected, onPick, onCreate, createLabel }: { options: PickOption[]; query: string; selected: Set<string>; onPick: (v: string) => void; onCreate?: (t: string) => void; createLabel?: (t: string) => string }) {
+function OptionList({ options, query, selected, onPick, onCreate, createLabel, addLabel }: { options: PickOption[]; query: string; selected: Set<string>; onPick: (v: string) => void; onCreate?: (t: string) => void; createLabel?: (t: string) => string; addLabel?: string }) {
   const q = query.trim().toLowerCase()
   const shown = useMemo(() => (q ? options.filter((o) => `${o.label} ${o.hint ?? ""} ${o.value}`.toLowerCase().includes(q)) : options).slice(0, 200), [options, q])
   return (
     <ul role="listbox" className="max-h-64 overflow-y-auto py-1">
-      {onCreate && q && !options.some((o) => o.label.toLowerCase() === q) && (
+      {onCreate && q && !options.some((o) => o.label.toLowerCase() === q) ? (
         <li>
           <button type="button" onClick={() => onCreate(query.trim())} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left font-medium text-primary hover:bg-muted/60">
-            {createLabel ? createLabel(query.trim()) : `Add "${query.trim()}"`}
+            <Plus className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{createLabel ? createLabel(query.trim()) : `Add "${query.trim()}"`}</span>
           </button>
         </li>
+      ) : (
+        onCreate &&
+        addLabel && (
+          <li className="mb-1 border-b pb-1">
+            <button type="button" onClick={() => onCreate("")} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left font-medium text-primary hover:bg-muted/60">
+              <Plus className="size-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{addLabel}</span>
+            </button>
+          </li>
+        )
       )}
       {shown.map((o) => (
         <li key={o.value}>
           <button type="button" role="option" aria-selected={selected.has(o.value)} onClick={() => onPick(o.value)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-muted/60">
             <Check className={cn("size-3.5 shrink-0 text-primary", !selected.has(o.value) && "invisible")} />
+            {o.flag && <CountryFlag code={o.flag} />}
+            {o.icon && <o.icon className="size-3.5 shrink-0 text-muted-foreground" />}
             <span className="min-w-0 flex-1 truncate">{o.label}</span>
             {o.hint && <span className="shrink-0 truncate text-xs text-muted-foreground">{o.hint}</span>}
           </button>
         </li>
       ))}
-      {!shown.length && !(onCreate && q) && <li className="px-2.5 py-2 text-muted-foreground">Nothing matches.</li>}
+      {!shown.length && !(onCreate && q) && <li className="px-2.5 py-2 text-muted-foreground">{q ? "Nothing matches." : "None yet."}</li>}
     </ul>
   )
 }
@@ -57,7 +74,8 @@ function SearchBox({ value, onChange }: { value: string; onChange: (v: string) =
 }
 
 /** One value. `value` "" = none; clearable unless `required`. */
-export function SearchPick({ value, onChange, required, ...p }: Common & { value: string; onChange: (v: string) => void; required?: boolean }) {
+/** `triggerLabel`: what the closed button shows for the chosen option (default: its label). */
+export function SearchPick({ value, onChange, required, triggerLabel, ...p }: Common & { value: string; onChange: (v: string) => void; required?: boolean; triggerLabel?: (o: PickOption) => string }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const current = p.options.find((o) => o.value === value)
@@ -65,7 +83,11 @@ export function SearchPick({ value, onChange, required, ...p }: Common & { value
     <Popover open={open} onOpenChange={(o) => (setOpen(o), o || setQuery(""))}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" disabled={p.disabled} aria-label={p["aria-label"]} className={cn("h-8 w-full justify-between bg-card px-2.5 font-normal", !current && "text-muted-foreground", p.className)}>
-          <span className="truncate">{current ? current.label : (p.placeholder ?? "Choose")}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            {current?.flag && <CountryFlag code={current.flag} />}
+            {current?.icon && <current.icon className="size-3.5 shrink-0 text-muted-foreground" />}
+            <span className="truncate">{current ? (triggerLabel ? triggerLabel(current) : current.label) : (p.placeholder ?? "Choose")}</span>
+          </span>
           <span className="flex shrink-0 items-center gap-1">
             {current && !required && (
               <span
@@ -105,6 +127,7 @@ export function SearchPick({ value, onChange, required, ...p }: Common & { value
             })
           }
           createLabel={p.createLabel}
+          addLabel={p.addLabel}
         />
       </PopoverContent>
     </Popover>
@@ -140,6 +163,7 @@ export function MultiPick({ values, onChange, ...p }: Common & { values: string[
             })
           }
           createLabel={p.createLabel}
+          addLabel={p.addLabel}
         />
         {values.length > 0 && (
           <div className="border-t p-1.5">

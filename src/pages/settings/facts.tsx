@@ -14,7 +14,7 @@ import { api, useApi } from "@/lib/api"
 import { useSession } from "@/lib/session"
 import type { FactDefinition, FactType, StorageStatus } from "@/lib/types"
 
-import { attempt, Group, LoadError, Loading, SectionCard, useBusy } from "./shared"
+import { attempt, Group, LoadError, Loading, SectionCard, SubTabs, useBusy } from "./shared"
 
 // Facts: the fields of every brand's knowledge base, grouped like the Brand Register. Required fields must all be
 // verified before the knowledge base is verified (and the brand can go to Target). A field's key and type never
@@ -47,12 +47,16 @@ export function FactsSection() {
   const [editing, setEditing] = useState<FactDefinition | "new" | null>(null)
   const canEdit = can("settings.edit")
   const list = defs.data ?? []
+  // Only groups that have facts get a tab; the open one falls back to the first.
+  const shownGroups = GROUPS.filter((g) => list.some((d) => d.groupCode === g.code))
+  const [group, setGroup] = useState<FactDefinition["groupCode"]>("company")
+  const currentGroup = shownGroups.some((g) => g.code === group) ? group : (shownGroups[0]?.code ?? group)
 
   return (
     <SectionCard
       value="facts"
       title="Facts"
-      description="The knowledge-base form on every brand. Required facts must all be verified by a second person before the brand can move to Target."
+      description="The knowledge-base facts kept on every brand."
       canEdit={canEdit}
       lock={false}
       action={
@@ -96,11 +100,13 @@ export function FactsSection() {
       ) : !defs.data ? (
         <Loading />
       ) : (
-        GROUPS.map((g) => {
+        <>
+        {/* The fact groups as a horizontal tab bar: one group at a time. */}
+        <SubTabs label="Fact groups" items={shownGroups.map((g) => ({ value: g.code, label: g.label }))} value={currentGroup} onChange={setGroup} />
+        {shownGroups.filter((g) => g.code === currentGroup).map((g) => {
           const rows = list.filter((d) => d.groupCode === g.code)
-          if (!rows.length) return null
           return (
-            <Group key={g.code} title={g.label}>
+            <Group key={g.code}>
               <ul className="divide-y overflow-hidden rounded-lg border">
                 {rows.map((d) => (
                   <li key={d.key} className={`flex items-start gap-3 px-4 py-2.5 ${d.active ? "" : "opacity-60"}`}>
@@ -127,7 +133,8 @@ export function FactsSection() {
               </ul>
             </Group>
           )
-        })
+        })}
+        </>
       )}
       {editing && (
         <FactFieldDialog
@@ -165,7 +172,7 @@ function FactFieldDialog({ def, onClose, onSaved }: { def: FactDefinition | null
       <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-[500px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>{def ? `Edit ${def.label}` : "Add a fact field"}</DialogTitle>
-          <DialogDescription>{def ? "Facts already entered keep their values and dates. A new refresh period applies to facts entered from now on." : "It appears on every brand's knowledge base. Its type can't change later."}</DialogDescription>
+          <DialogDescription>{def ? "Changes apply to new facts only." : "Shows on every brand. The type can't change later."}</DialogDescription>
         </div>
         <div className="flex flex-col gap-3 overflow-y-auto px-6 py-5">
           <Field label="Name">

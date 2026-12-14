@@ -1,5 +1,5 @@
 import { CircleAlert, Columns3, List, Play, Send } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useLayoutEffect, useMemo, useState } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 
 import { ListToolbar, NoMatches, useListControls } from "@/components/common/list-toolbar"
@@ -129,54 +129,54 @@ export function LeadsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-0.5">
           <h1 className="text-xl font-semibold tracking-[-0.01em]">Leads</h1>
-          <p className="text-sm text-muted-foreground">Every brand's journey from Register to SQL. Open a brand to move its lead one by one, undo, or see its history.</p>
+          <p className="text-sm text-muted-foreground">Every brand's journey from Register to SQL.</p>
         </div>
-        {can("records.edit") && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={opening}
-            title="For brands added before leads existed, or by hand"
-            onClick={async () => {
-              setOpening(true)
-              try {
-                const r = await attempt(() => api.post<{ opened: number }>("/leads/open-missing"), (x) => (x.opened ? `${plural(x.opened, "lead")} opened at Register.` : "Every brand already has a lead."))
-                if (r?.opened) void leads.reload()
-              } finally {
-                setOpening(false)
-              }
-            }}
-          >
-            <Play /> Open leads for brands without one
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {can("records.edit") && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={opening}
+              title="For brands added before leads existed, or by hand"
+              onClick={async () => {
+                setOpening(true)
+                try {
+                  const r = await attempt(() => api.post<{ opened: number }>("/leads/open-missing"), (x) => (x.opened ? `${plural(x.opened, "lead")} opened at Register.` : "Every brand already has a lead."))
+                  if (r?.opened) void leads.reload()
+                } finally {
+                  setOpening(false)
+                }
+              }}
+            >
+              <Play /> Open leads for brands without one
+            </Button>
+          )}
+          <Select value={pipeline ? pipeline.id : "all"} onValueChange={(v) => go({ pipeline: v === "all" ? null : v, stage: null })}>
+            <SelectTrigger size="sm" className="w-64" aria-label="Pipeline">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All pipelines (the six stages)</SelectItem>
+              {pipelines.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                  {p.isDefault ? " (default)" : p.status === "inactive" ? " (inactive)" : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="flex rounded-md border p-0.5" role="group" aria-label="View">
+            <Button size="icon-sm" variant={view === "list" ? "secondary" : "ghost"} className="size-7" onClick={() => go({ view: null })} aria-label="List view" aria-pressed={view === "list"} title="List">
+              <List />
+            </Button>
+            <Button size="icon-sm" variant={view === "board" ? "secondary" : "ghost"} className="size-7" onClick={() => go({ view: "board" })} aria-label="Board view" aria-pressed={view === "board"} title="Board">
+              <Columns3 />
+            </Button>
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={pipeline ? pipeline.id : "all"} onValueChange={(v) => go({ pipeline: v === "all" ? null : v, stage: null })}>
-          <SelectTrigger size="sm" className="w-64" aria-label="Pipeline">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All pipelines (the six stages)</SelectItem>
-            {pipelines.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.name}
-                {p.isDefault ? " (default)" : p.status === "inactive" ? " (inactive)" : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="flex rounded-md border p-0.5">
-          <Button size="sm" variant={view === "list" ? "secondary" : "ghost"} className="h-7" onClick={() => go({ view: null })}>
-            <List /> List
-          </Button>
-          <Button size="sm" variant={view === "board" ? "secondary" : "ghost"} className="h-7" onClick={() => go({ view: "board" })}>
-            <Columns3 /> Board
-          </Button>
-        </div>
-        {pipeline && <span className="text-xs text-muted-foreground">Register lists every brand not yet in a pipeline; it joins one at Move to Target.</span>}
-      </div>
+      {pipeline && <p className="-mt-2 text-xs text-muted-foreground">Register lists every brand not yet in a pipeline; it joins one at Move to Target.</p>}
 
       {view === "board" ? (
         <Board columns={tabs.filter((t) => t.stage || t.key === "lanes")} loading={!leads.data || !journey.data} />
@@ -303,7 +303,7 @@ export function LeadsPage() {
             <DialogHeader>
               <DialogTitle>Send {plural(visibleSelected.length, "lead")} to lemlist</DialogTitle>
               <DialogDescription>
-                Each lead goes into the lemlist campaign for its email template (picked by the template matrix), so leads with the same template go into the same campaign. Leads already sent are skipped; leads that can't go yet are listed with the reason.
+                Each lead joins the lemlist campaign for its template. Sent leads are skipped; blocked ones show why.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -379,16 +379,26 @@ export function LeadsPage() {
 
 /** The board: one column per stage (and the side lanes), a card per lead. A card opens its brand. */
 function Board({ columns, loading }: { columns: { key: string; label: string; rows: LeadRow[] }[]; loading: boolean }) {
+  // Reach down to the bottom of the window (columns then scroll on their own).
+  const [height, setHeight] = useState<number>()
+  const [el, setEl] = useState<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    if (!el) return
+    const fit = () => setHeight(Math.max(320, window.innerHeight - el.getBoundingClientRect().top - window.scrollY - 24))
+    fit()
+    window.addEventListener("resize", fit)
+    return () => window.removeEventListener("resize", fit)
+  }, [el])
   if (loading) return <Loading />
   return (
-    <div className="flex gap-3 overflow-x-auto pb-2">
+    <div ref={setEl} style={{ height }} className="flex gap-3 overflow-x-auto pb-2">
       {columns.map((c) => (
-        <section key={c.key} className="flex w-64 shrink-0 flex-col gap-2 rounded-lg border bg-muted/30 p-2">
+        <section key={c.key} className="flex min-h-0 w-64 shrink-0 flex-col gap-2 rounded-lg border bg-muted/30 p-2">
           <header className="flex items-center justify-between px-1 text-sm font-semibold">
             <span className="truncate">{c.label}</span>
             <span className="rounded-full bg-muted px-1.5 text-xs font-normal tabular-nums">{c.rows.length}</span>
           </header>
-          <ul className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto">
+          <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
             {c.rows.map((l) => (
               <li key={l.id}>
                 <Link to={`/records/brands/${l.brand.id}`} className="flex flex-col gap-1 rounded-md border bg-card p-2.5 text-sm shadow-xs hover:border-primary/40">

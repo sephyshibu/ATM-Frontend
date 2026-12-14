@@ -83,7 +83,7 @@ export function BrandEmails({ brandId }: { brandId: string }) {
           {r.steps.length > 0 && <EmailPreview steps={r.steps} />}
           {can("settings.view") && (
             <p className="text-xs text-muted-foreground">
-              Change the wording in <Link to="/settings?section=templates" className="text-primary hover:underline">Settings → Email templates</Link>, and which template brands get in <Link to="/settings?section=matrix" className="text-primary hover:underline">Settings → Template matrix</Link>.
+              Change the wording in <Link to="/settings?section=templates" className="text-primary hover:underline">Settings → Email campaigns</Link>, and which template brands get in <Link to="/settings?section=matrix" className="text-primary hover:underline">Settings → Template matrix</Link>.
             </p>
           )}
         </div>

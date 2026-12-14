@@ -49,3 +49,14 @@ export function missingBuiltIn(required: Set<string>, fields: { key: string; lab
   const f = fields.find((x) => required.has(x.key) && blank(x.value) && (!isEdit || !blank(x.before)))
   return f ? `${f.label} is required.` : undefined
 }
+
+/** Countries in Asia (UN regions: East, South-East, South, Central and West Asia), for "Asian markets" pickers. */
+export const ASIAN_COUNTRIES = new Set(
+  [
+    "CN HK MO TW JP KR KP MN", // East Asia
+    "BN KH ID LA MY MM PH SG TH TL VN", // South-East Asia
+    "AF BD BT IN IR MV NP PK LK", // South Asia
+    "KZ KG TJ TM UZ", // Central Asia
+    "AE AM AZ BH CY GE IL IQ JO KW LB OM PS QA SA SY TR YE", // West Asia and the Gulf
+  ].flatMap((g) => g.split(" ")),
+)

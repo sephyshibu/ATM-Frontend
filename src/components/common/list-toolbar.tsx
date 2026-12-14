@@ -6,11 +6,13 @@ import { useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { CountryFlag } from "@/components/common/country-flag"
+import { EmptyState } from "@/components/common/empty-state"
 import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-export type FilterDef<T> = { id: string; label: string; options: { value: string; label: string }[]; test: (row: T, value: string) => boolean }
+export type FilterDef<T> = { id: string; label: string; options: { value: string; label: string; flag?: string; icon?: React.ComponentType<{ className?: string }> }[]; test: (row: T, value: string) => boolean }
 export type SortDef<T> = { value: string; label: string; key: (row: T) => string | number }
 type Dir = "asc" | "desc"
 
@@ -61,7 +63,7 @@ type ToolbarProps = {
   query: string
   onQuery: (q: string) => void
   placeholder?: string
-  filters: { id: string; label: string; options: { value: string; label: string }[] }[]
+  filters: { id: string; label: string; options: { value: string; label: string; flag?: string; icon?: React.ComponentType<{ className?: string }> }[] }[]
   selected: Record<string, string[]>
   onSelected: (s: Record<string, string[]>) => void
   sorts: { value: string; label: string }[]
@@ -112,6 +114,8 @@ export function ListToolbar({ toolbar: t, children, className }: { toolbar: Tool
                 <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{f.label}</DropdownMenuLabel>
                 {f.options.map((o) => (
                   <DropdownMenuCheckboxItem key={o.value} checked={!!t.selected[f.id]?.includes(o.value)} onCheckedChange={(on) => toggle(f.id, o.value, on)} onSelect={(e) => e.preventDefault()}>
+                    {o.flag && <CountryFlag code={o.flag} />}
+                    {o.icon && <o.icon className="size-3.5 shrink-0 text-muted-foreground" />}
                     {o.label}
                   </DropdownMenuCheckboxItem>
                 ))}
@@ -177,5 +181,5 @@ export function ListToolbar({ toolbar: t, children, className }: { toolbar: Tool
 
 /** Shown in place of a list when search or filters leave nothing. */
 export function NoMatches() {
-  return <p className="rounded-lg border border-dashed px-4 py-6 text-center text-muted-foreground">Nothing matches. Try another search or clear the filters.</p>
+  return <EmptyState art="search">Nothing matches. Try another search or clear the filters.</EmptyState>
 }

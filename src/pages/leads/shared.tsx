@@ -223,7 +223,7 @@ export function OverrideDialog({ open, journey, onClose, onConfirm }: { open: bo
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-[460px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>Override the stage</DialogTitle>
-          <DialogDescription>Puts the lead where you choose, outside the normal moves. It's flagged and kept in the history with your reason.</DialogDescription>
+          <DialogDescription>Moves the lead outside the normal flow. Your reason is kept in its history.</DialogDescription>
         </div>
         <div className="grid grid-cols-2 gap-3 px-6 py-5">
           <Field label="Stage">

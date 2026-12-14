@@ -1,22 +1,27 @@
 import { useMemo, useState } from "react"
 
 import { Field } from "@/components/common/form"
+import { LimitedTextarea } from "@/components/common/limited-textarea"
+import { PhoneInput } from "@/components/common/phone-input"
 import { SearchPick } from "@/components/common/search-pick"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
 import { countryName, missingBuiltIn, personName, requiredSet } from "@/lib/records"
 import type { Organisation, OrganisationDetail, Person, PersonRow, RecordOptions } from "@/lib/types"
 
 import { attempt, useBusy } from "../settings/shared"
 import { CustomFieldInputs, customPayload, fieldsFor, missingRequired } from "./custom-fields"
+import { OrganisationDialog } from "./organisation-dialog"
 
 // Add or edit a person. A person belongs to one organisation and can work on several of its brands. An email belongs
 // to one active person, so the same contact isn't added twice.
+
+// Kept short on purpose. The backend accepts up to 5,000 (records.dto.ts): never set this above that.
+const NOTES_MAX = 150
 
 export function PersonDialog(props: { open: boolean; person?: Person; organisationId?: string; brandId?: string; options?: RecordOptions; onClose: () => void; onSaved: (p: PersonRow) => void }) {
   return (
@@ -30,6 +35,9 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
   const fixedOrg = person?.organisationId ?? organisationId
   const orgs = useApi<Organisation[]>(fixedOrg ? null : "/records/organisations")
   const [orgId, setOrgId] = useState(fixedOrg ?? "")
+  // "Add a new organisation" in the dropdown opens the usual organisation form; the new one is then picked here.
+  const [addingOrg, setAddingOrg] = useState(false)
+  const [createdOrg, setCreatedOrg] = useState<{ id: string; name: string } | null>(null)
   const org = useApi<OrganisationDetail>(!person && orgId ? `/records/organisations/${orgId}` : null)
   const [firstName, setFirst] = useState(person?.firstName ?? "")
   const [lastName, setLast] = useState(person?.lastName ?? "")
@@ -53,7 +61,7 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
     const all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? []
     return all.map((z) => ({ value: z, label: z.replace(/_/g, " "), hint: "" }))
   }, [])
-  const countries = useMemo(() => (options?.countries ?? []).map((c) => ({ value: c, label: countryName(c), hint: c })).sort((a, b) => a.label.localeCompare(b.label)), [options])
+  const countries = useMemo(() => (options?.countries ?? []).map((c) => ({ value: c, label: countryName(c), hint: c, flag: c })).sort((a, b) => a.label.localeCompare(b.label)), [options])
   const pick = (list: keyof RecordOptions["lists"], keep?: string | null) => (options?.lists[list] ?? []).filter((o) => !o.retired || o.code === keep).map((o) => ({ value: o.code, label: o.label }))
   const activeBrands = (org.data?.brands ?? []).filter((b) => !b.archivedAt)
 
@@ -105,13 +113,16 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
     <>
       <div className="flex flex-col gap-1 border-b px-6 py-4">
         <DialogTitle>{person ? `Edit ${personName(person)}` : "Add a person"}</DialogTitle>
-        <DialogDescription>Someone at the brand's organisation: a contact for outreach and calls.</DialogDescription>
+        <DialogDescription>A contact at the organisation.</DialogDescription>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
         {!fixedOrg && (
           <Field label="Organisation">
             <SearchPick
-              options={(orgs.data ?? []).filter((o) => !o.archived).map((o) => ({ value: o.id, label: o.name, hint: o.domain ?? undefined }))}
+              options={[
+                ...(orgs.data ?? []).filter((o) => !o.archived).map((o) => ({ value: o.id, label: o.name, hint: o.domain ?? undefined })),
+                ...(createdOrg && !orgs.data?.some((o) => o.id === createdOrg.id) ? [{ value: createdOrg.id, label: createdOrg.name }] : []),
+              ]}
               value={orgId}
               onChange={(v) => {
                 setOrgId(v)
@@ -119,7 +130,21 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
               }}
               required
               placeholder={orgs.loading ? "Loading…" : "Pick an organisation"}
+              onCreate={() => setAddingOrg(true)}
+              addLabel="Add a new organisation"
               aria-label="Organisation"
+            />
+            <OrganisationDialog
+              open={addingOrg}
+              options={options}
+              onClose={() => setAddingOrg(false)}
+              onSaved={(o) => {
+                setCreatedOrg({ id: o.id, name: o.name })
+                setOrgId(o.id)
+                setBrandIds([])
+                setAddingOrg(false)
+                void orgs.reload()
+              }}
             />
           </Field>
         )}
@@ -149,7 +174,7 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
             </Select>
           </Field>
           <Field label="Phone">
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} className="h-8 text-foreground" />
+            <PhoneInput value={phone} onChange={setPhone} defaultCountry={country || "IN"} />
           </Field>
           <Field label="Country">
             <SearchPick options={countries} value={country} onChange={setCountry} aria-label="Country" />
@@ -169,7 +194,7 @@ function PersonForm({ person, organisationId, brandId, options, onClose, onSaved
           </Field>
           <CustomFieldInputs fields={customFields} values={custom} onChange={setCustom} tried={tried} />
           <Field label="Notes" className="col-span-2">
-            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-14 text-foreground" />
+            <LimitedTextarea value={notes} max={NOTES_MAX} onChange={(e) => setNotes(e.target.value)} className="min-h-14 text-foreground" />
           </Field>
         </div>
         {!person && orgId && (

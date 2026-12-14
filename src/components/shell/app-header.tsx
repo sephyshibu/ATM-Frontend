@@ -25,6 +25,7 @@ import { useSession } from "@/lib/session"
 import { useThemeMode, type ThemeMode } from "@/lib/theme"
 import type { Me } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { PROFILE_BANNER } from "@/components/common/profile-banner"
 
 // The app's header: ATM's mark with the area's name, the areas this person can open, and the account menu.
 
@@ -34,7 +35,7 @@ const AREAS = [
   { to: "/records", label: "Records", permission: "records.view" },
   { to: "/enquiries", label: "Enquiries", permission: "outreach.triage" },
   { to: "/meetings", label: "Meetings", permission: "records.view" },
-  { to: "/settings", label: "Settings", permission: "settings.view" },
+  // Settings lives in the account menu, not here.
 ]
 
 function AreaNav() {
@@ -62,6 +63,7 @@ const THEMES: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "Match the system", icon: Monitor },
 ]
 
+// The account menu's banner: a soft mesh in the brand blues (the brand tokens adapt in dark mode).
 function UserMenu({ me }: { me: Me }) {
   const navigate = useNavigate()
   const { can, signOut } = useSession()
@@ -75,25 +77,33 @@ function UserMenu({ me }: { me: Me }) {
             <PersonAvatar name={me.name} />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuLabel className="flex items-center gap-3 py-2 font-normal">
-            <PersonAvatar name={me.name} className="size-9" />
-            <span className="flex min-w-0 flex-col">
-              <span className="font-medium text-foreground">{me.name}</span>
-              <span className="text-xs break-all text-muted-foreground">{me.email}</span>
-            </span>
+        <DropdownMenuContent align="end" className="w-72">
+          {/* Profile card: a gradient banner, the avatar overlapping its edge, name and email left, roles right. */}
+          <DropdownMenuLabel className="p-0 font-normal">
+            <div aria-hidden className="h-16 rounded-sm" style={{ background: PROFILE_BANNER }} />
+            <div className="-mt-7 px-3">
+              <PersonAvatar name={me.name} className="size-12 ring-4 ring-popover [&_[data-slot=avatar-fallback]]:text-sm" />
+            </div>
+            <div className="flex items-start justify-between gap-3 px-3 pt-2 pb-3">
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-sm font-semibold text-foreground">{me.name}</span>
+                <span className="truncate text-xs text-muted-foreground" title={me.email}>
+                  {me.email}
+                </span>
+              </span>
+              <span className="flex max-w-[45%] shrink-0 flex-wrap justify-end gap-1 pt-0.5">
+                {me.roles.length ? (
+                  me.roles.map((r) => (
+                    <Badge key={r.id} variant="secondary" className="bg-accent text-accent-foreground">
+                      {r.name}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-xs text-muted-foreground">No role yet</span>
+                )}
+              </span>
+            </div>
           </DropdownMenuLabel>
-          <div className="flex flex-wrap gap-1 px-2 pb-2">
-            {me.roles.length ? (
-              me.roles.map((r) => (
-                <Badge key={r.id} variant="secondary" className="bg-accent text-accent-foreground">
-                  {r.name}
-                </Badge>
-              ))
-            ) : (
-              <span className="text-xs text-muted-foreground">No role yet</span>
-            )}
-          </div>
           <DropdownMenuSeparator />
           {can("settings.view") && (
             <DropdownMenuItem onSelect={() => navigate("/settings")}>

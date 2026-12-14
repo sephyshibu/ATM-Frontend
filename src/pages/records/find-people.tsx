@@ -2,6 +2,7 @@ import { ExternalLink, Loader2, Mail, Plus, Search, X } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { Field } from "@/components/common/form"
 import { SearchPick } from "@/components/common/search-pick"
@@ -92,7 +93,7 @@ export function FindPeople({ options }: { options?: RecordOptions }) {
         <div className="flex flex-col gap-1.5">
           <p className="text-xs font-medium text-muted-foreground">Recent searches</p>
           {searches.error && <LoadError message={searches.error} retry={searches.reload} />}
-          {searches.data && !searches.data.length && <p className="text-xs text-muted-foreground">No searches yet.</p>}
+          {searches.data && !searches.data.length && <EmptyState size="sm" bordered={false}>No searches yet.</EmptyState>}
           <ul className="flex flex-col gap-1">
             {(searches.data ?? []).map((x) => (
               <li key={x.id}>
@@ -494,7 +495,7 @@ function AddDialog({ result, options, onClose }: { result: Result; options?: Rec
       <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-[560px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>Add {result.fullName} to the CRM</DialogTitle>
-          <DialogDescription>As a new person on a brand. The usual checks apply: required fields, and one email on one brand only.</DialogDescription>
+          <DialogDescription>Adds them as a new person on a brand.</DialogDescription>
         </div>
         <div className="flex flex-col gap-4 overflow-y-auto px-6 py-5">
           <Field label="Brand">

@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react"
 import { Field } from "@/components/common/form"
 import { MultiPick, SearchPick } from "@/components/common/search-pick"
 import { Input } from "@/components/ui/input"
@@ -87,11 +88,11 @@ export function CustomFieldInputs({ fields, values, onChange, tried }: { fields:
 export const showValue = (v: unknown) => (isEmpty(v) ? null : Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v))
 
 /** Label/value rows for a record page. */
-export function CustomFieldRows({ fields, values }: { fields: CustomField[]; values?: CustomValues }) {
+export function CustomFieldRows({ fields, values, icon }: { fields: CustomField[]; values?: CustomValues; icon?: LucideIcon }) {
   return (
     <>
       {fields.map((f) => (
-        <Row key={f.id} label={f.label}>
+        <Row key={f.id} label={f.label} icon={icon}>
           {showValue(values?.[f.key])}
         </Row>
       ))}

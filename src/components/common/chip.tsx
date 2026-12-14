@@ -14,10 +14,11 @@ export const TAG_SIZE = "min-h-[18px] gap-1 px-1.5 py-px text-[11px] leading-[14
 export const TAG_SIZE_MD = "min-h-[18px] gap-1 px-1.5 py-px text-xs leading-[14px]"
 
 /** Small (`TAG_SIZE`) by default; `size="md"` is the customer app's 12px text in the same box (`TAG_SIZE_MD`). */
-export function Chip({ tone, children, className, size = "sm" }: { tone: Tone; children: React.ReactNode; className?: string; size?: "sm" | "md" }) {
+/** `icon`: shown in place of the coloured dot. */
+export function Chip({ tone, children, className, size = "sm", icon: Icon }: { tone: Tone; children: React.ReactNode; className?: string; size?: "sm" | "md"; icon?: React.ComponentType<{ className?: string }> }) {
   return (
     <span className={cn("inline-flex w-fit items-center rounded-full border font-medium whitespace-nowrap", size === "md" ? TAG_SIZE_MD : TAG_SIZE, tone.badge, className)}>
-      <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} />
+      {Icon ? <Icon aria-hidden className="size-3 shrink-0" /> : <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} />}
       {children}
     </span>
   )

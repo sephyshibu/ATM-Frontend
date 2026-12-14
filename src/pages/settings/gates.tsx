@@ -14,7 +14,7 @@ import { api, useApi } from "@/lib/api"
 import { useSession } from "@/lib/session"
 import type { GateDefinition } from "@/lib/types"
 
-import { attempt, Group, LoadError, Loading, SectionCard, useBusy } from "./shared"
+import { attempt, Group, LoadError, Loading, SectionCard, SubTabs, useBusy } from "./shared"
 
 // Gates: the checks on every lead. Desk gates decide Target; call gates are confirmed after the call. More gates can
 // be added (numbered after the last one), and any gate can be renamed, described and switched off for everyone
@@ -32,6 +32,7 @@ export function GatesSection() {
   const gates = useApi<GateDefinition[]>("/gates")
   const [editing, setEditing] = useState<GateDefinition | null>(null)
   const [adding, setAdding] = useState(false)
+  const [stage, setStage] = useState<"desk" | "call">("desk")
   const canEdit = can("settings.edit")
   const list = gates.data ?? []
 
@@ -39,7 +40,7 @@ export function GatesSection() {
     <SectionCard
       value="gates"
       title="Gates"
-      description="The checks every lead goes through. Gates guide and never block: a decision against them is an override with a reason."
+      description="The checks every lead goes through. They guide, never block."
       canEdit={canEdit}
       lock={false}
       action={
@@ -53,8 +54,10 @@ export function GatesSection() {
       ) : !gates.data ? (
         <Loading />
       ) : (
-        (["desk", "call"] as const).map((stage) => (
-          <Group key={stage} title={stage === "desk" ? "Desk gates: decide Target" : "Call gates: confirmed after the qualifying call"} hint={stage === "desk" ? "Any fail → Not now · else any unknown → Review · all pass → Pursue" : "Any fail → Not now · else any unknown → Verification pending · all pass → SQL"}>
+        <>
+        {/* Desk and call gates as a plain horizontal tab bar; the underline sits on the bar's bottom border. */}
+        <SubTabs label="Which gates" items={[{ value: "desk", label: "Desk gates" }, { value: "call", label: "Call gates" }]} value={stage} onChange={setStage} />
+          <Group title={stage === "desk" ? "Decide Target" : "Confirmed after the qualifying call"} hint={stage === "desk" ? "Any fail → Not now · else any unknown → Review · all pass → Pursue" : "Any fail → Not now · else any unknown → Verification pending · all pass → SQL"}>
             <ul className="divide-y overflow-hidden rounded-lg border">
               {list
                 .filter((g) => g.stage === stage)
@@ -76,7 +79,7 @@ export function GatesSection() {
                 ))}
             </ul>
           </Group>
-        ))
+        </>
       )}
       {adding && (
         <GateAdd
@@ -113,7 +116,7 @@ function GateEdit({ gate, onClose, onSaved }: { gate: GateDefinition; onClose: (
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-[480px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>Gate {gate.code}</DialogTitle>
-          <DialogDescription>Changes apply to every lead from now on. Values already set on leads are kept.</DialogDescription>
+          <DialogDescription>Applies from now on. Existing values are kept.</DialogDescription>
         </div>
         <div className="flex flex-col gap-3 px-6 py-5">
           <Field label="Name">
@@ -161,7 +164,7 @@ export function GateAdd({ initialName = "", onClose, onSaved }: { initialName?: 
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-[480px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>Add a gate</DialogTitle>
-          <DialogDescription>It's added to every lead at once and counts in its stage's recommendation. Until someone checks it, it shows as not checked, so recommendations may move to Review.</DialogDescription>
+          <DialogDescription>Added to every lead. Unchecked leads may move to Review.</DialogDescription>
         </div>
         <div className="flex flex-col gap-3 px-6 py-5">
           <Field label="Name">

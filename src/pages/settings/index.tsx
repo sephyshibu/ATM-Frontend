@@ -31,7 +31,7 @@ const SECTIONS = [
   { key: "facts", title: "Facts", Section: FactsSection },
   { key: "pipelines", title: "Pipelines", Section: PipelinesSection },
   { key: "forms", title: "Forms", Section: FormsSection },
-  { key: "templates", title: "Email templates", Section: TemplatesSection },
+  { key: "templates", title: "Email campaigns", Section: TemplatesSection },
   { key: "matrix", title: "Template matrix", Section: TemplateMatrixSection },
   { key: "outreach", title: "Outreach (lemlist)", Section: OutreachSection },
   { key: "jobs", title: "Jobs", Section: JobsSection },
@@ -62,7 +62,7 @@ export function SettingsPage() {
       }
       className="w-full items-start gap-6"
     >
-      <div className="sticky top-20 flex w-56 shrink-0 flex-col gap-3">
+      <div className="sticky top-20 flex w-44 shrink-0 flex-col gap-3">
         <div className="flex flex-col gap-0.5 px-3">
           <h1 className="text-base font-semibold tracking-[-0.01em]">Settings</h1>
         </div>
@@ -71,9 +71,11 @@ export function SettingsPage() {
             <TabsTrigger
               key={s.key}
               value={s.key}
-              className="h-9 w-full flex-none justify-between rounded-md px-3 text-sm hover:bg-muted/60 after:hidden data-active:bg-primary/10! data-active:font-semibold data-active:text-primary! dark:data-active:bg-primary/15! dark:data-active:text-brand-700!"
+              className="group/settings-tab h-9 w-full flex-none justify-between rounded-md px-3 text-sm transition-colors duration-150 after:hidden hover:bg-muted! hover:text-foreground! data-active:bg-primary/10! data-active:font-semibold data-active:text-primary! data-active:hover:bg-primary/10! data-active:hover:text-primary! dark:data-active:bg-primary/15! dark:data-active:text-brand-700! dark:data-active:hover:bg-primary/15! dark:data-active:hover:text-brand-700!"
             >
-              <span className="truncate">{s.title}</span>
+              <span className="truncate transition-transform duration-150 ease-out group-hover/settings-tab:translate-x-0.5 group-data-active/settings-tab:translate-x-0 motion-reduce:transition-none motion-reduce:group-hover/settings-tab:translate-x-0">
+                {s.title}
+              </span>
             </TabsTrigger>
           ))}
         </TabsList>

@@ -1,9 +1,11 @@
 import { format } from "date-fns"
-import { Download, Loader2, Search, X } from "lucide-react"
+import { ChevronDown, Download, FileSpreadsheet, FileText, Loader2, Search, X } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { showToast } from "@/components/common/toast"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { api, useApi } from "@/lib/api"
@@ -33,7 +35,39 @@ function exportCsv(rows: AuditEntry[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-const ROW = "grid grid-cols-[130px_150px_130px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3 px-4"
+/** The entries shown, as a landscape PDF table: title, export date and the filters used, then one row per entry.
+ *  The PDF library loads only when someone exports, so it never slows the page down. Made in the browser: nothing is sent to the server. */
+async function exportPdf(rows: AuditEntry[], filters: string[]) {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")])
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" })
+  const margin = 36
+  doc.setFont("helvetica", "bold")
+  doc.setFontSize(14)
+  doc.text("ATM CRM · Change log", margin, margin + 4)
+  doc.setFont("helvetica", "normal")
+  doc.setFontSize(9)
+  doc.setTextColor(100)
+  doc.text(`Exported ${format(new Date(), "d MMM yyyy, HH:mm")} · ${plural(rows.length, "entry", "entries")}${filters.length ? ` · ${filters.join(" · ")}` : ""}`, margin, margin + 20)
+  autoTable(doc, {
+    startY: margin + 32,
+    margin: { left: margin, right: margin },
+    head: [["When", "Who", "Section", "Change", "Before", "After", "Why"]],
+    body: rows.map((e) => [format(new Date(e.at), "yyyy-MM-dd HH:mm"), e.actorLabel.replace(/\s*<[^>]*>$/, ""), e.section, e.action, e.before || "—", e.after || "—", e.reason || ""]),
+    styles: { font: "helvetica", fontSize: 8, cellPadding: 4, overflow: "linebreak", valign: "top", lineColor: [226, 232, 240], lineWidth: 0.5 },
+    headStyles: { fillColor: [241, 245, 249], textColor: [71, 85, 105], fontStyle: "bold" },
+    columnStyles: { 0: { cellWidth: 74 }, 1: { cellWidth: 80 }, 2: { cellWidth: 70 }, 3: { cellWidth: 170 }, 4: { cellWidth: 120 }, 5: { cellWidth: 120 } },
+    didDrawPage: () => {
+      const page = doc.getNumberOfPages()
+      doc.setFontSize(8)
+      doc.setTextColor(140)
+      doc.text(`Page ${page}`, doc.internal.pageSize.getWidth() - margin, doc.internal.pageSize.getHeight() - 16, { align: "right" })
+    },
+  })
+  doc.save(`ATM change log ${format(new Date(), "yyyy-MM-dd")}.pdf`)
+}
+
+// Fixed columns for when/who/section; the text columns share the rest and wrap (long values such as file fingerprints break anywhere).
+const ROW = "grid grid-cols-[120px_130px_110px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 px-4"
 const ANY = "any"
 
 export function ChangeLogSection() {
@@ -45,6 +79,7 @@ export function ChangeLogSection() {
   const [rows, setRows] = useState<AuditEntry[]>([])
   const [next, setNext] = useState<string | null>(null)
   const [state, setState] = useState<"loading" | "ready" | "more" | { error: string }>("loading")
+  const [exporting, setExporting] = useState(false)
 
   // Search after a short pause in typing.
   useEffect(() => {
@@ -80,7 +115,7 @@ export function ChangeLogSection() {
   }, [section, days, search])
 
   return (
-    <SectionCard value="log" title="Change log" description="Every change in Settings and every sign-in: who, when, the value before and after, and why. Nobody can edit it." canEdit>
+    <SectionCard value="log" title="Change log" description="Every change and sign-in, with who, when and why." canEdit>
       <div className="flex flex-wrap items-center gap-1.5">
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -115,20 +150,41 @@ export function ChangeLogSection() {
             <SelectItem value="30">Last 30 days</SelectItem>
           </SelectContent>
         </Select>
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto bg-card"
-          disabled={!rows.length}
-          title={next ? `Exports the ${rows.length} entries loaded so far` : "Exports every entry shown"}
-          onClick={() => {
-            exportCsv(rows)
-            showToast(`Exported ${plural(rows.length, "entry", "entries")}.`)
-          }}
-        >
-          <Download />
-          Export
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="ml-auto bg-card" disabled={!rows.length || exporting} title={next ? `Exports the ${rows.length} entries loaded so far` : "Exports every entry shown"}>
+              {exporting ? <Loader2 className="animate-spin" /> : <Download />}
+              Export
+              <ChevronDown className="opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56 [&_[role=menuitem]]:whitespace-nowrap">
+            <DropdownMenuItem
+              onSelect={() => {
+                exportCsv(rows)
+                showToast(`Exported ${plural(rows.length, "entry", "entries")} as CSV.`)
+              }}
+            >
+              <FileSpreadsheet /> CSV (Excel, Sheets)
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={async () => {
+                setExporting(true)
+                try {
+                  const filters = [section !== ANY && `Section: ${section}`, days !== ANY && `Last ${days === "1" ? "24 hours" : `${days} days`}`, search && `Search: “${search}”`].filter(Boolean) as string[]
+                  await exportPdf(rows, filters)
+                  showToast(`Exported ${plural(rows.length, "entry", "entries")} as PDF.`)
+                } catch {
+                  showToast("The PDF couldn't be made. Try again, or export as CSV.", "warning")
+                } finally {
+                  setExporting(false)
+                }
+              }}
+            >
+              <FileText /> PDF
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {typeof state === "object" ? (
@@ -136,7 +192,7 @@ export function ChangeLogSection() {
       ) : state === "loading" ? (
         <Loading />
       ) : !rows.length ? (
-        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-muted-foreground">Nothing matches. Try another search or clear the filters.</p>
+        <EmptyState art="search">Nothing matches. Try another search or clear the filters.</EmptyState>
       ) : (
         <>
           <div className="overflow-hidden rounded-lg border">
@@ -151,19 +207,19 @@ export function ChangeLogSection() {
             <ul className="divide-y">
               {rows.map((e) => (
                 <li key={e.id} className={cn(ROW, "items-start py-2.5")}>
-                  <span className="text-xs whitespace-nowrap text-muted-foreground" title={format(new Date(e.at), "yyyy-MM-dd HH:mm:ss")}>
+                  <span className="text-xs leading-5 whitespace-nowrap text-muted-foreground" title={format(new Date(e.at), "yyyy-MM-dd HH:mm:ss")}>
                     {dateTimeLabel(e.at)}
                   </span>
                   <span className="truncate font-medium" title={e.actorLabel}>
                     {e.actorLabel.replace(/\s*<[^>]*>$/, "")}
                   </span>
-                  <span className="text-muted-foreground">{e.section}</span>
-                  <span className="min-w-0">
+                  <span className="min-w-0 truncate text-muted-foreground" title={e.section}>{e.section}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
                     {e.action}
                     {e.reason && <span className="block text-xs text-muted-foreground">Why: {e.reason}</span>}
                   </span>
-                  <span className="min-w-0 text-xs whitespace-pre-wrap text-muted-foreground">{e.before || "—"}</span>
-                  <span className="min-w-0 text-xs whitespace-pre-wrap">{e.after || "—"}</span>
+                  <span className="min-w-0 text-xs leading-5 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{e.before || "—"}</span>
+                  <span className="min-w-0 text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">{e.after || "—"}</span>
                 </li>
               ))}
             </ul>

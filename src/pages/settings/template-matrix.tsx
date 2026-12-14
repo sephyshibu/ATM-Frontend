@@ -1,6 +1,7 @@
 import { Plus, X } from "lucide-react"
 import { useMemo, useState } from "react"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { Field } from "@/components/common/form"
 import { SearchPick } from "@/components/common/search-pick"
@@ -11,7 +12,7 @@ import { api, useApi } from "@/lib/api"
 import { useSession } from "@/lib/session"
 import type { RecordOptions, TemplateKind, TemplateRule, TemplateSummary } from "@/lib/types"
 
-import { attempt, Group, LoadError, Loading, SectionCard, useBusy } from "./shared"
+import { attempt, Group, LoadError, Loading, SectionCard, SubTabs, useBusy } from "./shared"
 
 // The template matrix: which template a brand gets by its category, sub-category and lane. The most specific
 // cell wins: category + sub-category + lane → category + sub-category → category + lane → category → default.
@@ -27,6 +28,7 @@ export function TemplateMatrixSection() {
   const options = useApi<RecordOptions>("/records/options")
   const [adding, setAdding] = useState<{ kind: TemplateKind; rule?: TemplateRule } | null>(null)
   const [busy, run] = useBusy()
+  const [tab, setTab] = useState<TemplateKind>("sequence")
   const canEdit = can("templates.matrix")
   const lists = options.data?.lists
   const label = (key: "category" | "sub_category" | "routing", code: string) => (code ? (lists?.[key].find((o) => o.code === code)?.label ?? code) : null)
@@ -35,7 +37,7 @@ export function TemplateMatrixSection() {
     <SectionCard
       value="matrix"
       title="Template matrix"
-      description="Which template each brand gets, by its category, sub-category and lane. The most specific match wins: category + sub-category + lane, then category + sub-category, then category + lane, then category, then the default."
+      description="Which email template each brand gets."
       canEdit={canEdit}
       lock={false}
       readOnlyNote="You can look, but your roles don't allow editing the matrix."
@@ -49,24 +51,25 @@ export function TemplateMatrixSection() {
       ) : !rules.data || !templates.data || !lists ? (
         <Loading />
       ) : (
-        (["sequence", "booking"] as TemplateKind[]).map((kind) => {
+        <>
+        {/* Sequences and booking emails as a horizontal tab bar: one kind at a time. */}
+        <SubTabs label="Template kinds" items={(["sequence", "booking"] as TemplateKind[]).map((k) => ({ value: k, label: KIND_TITLE[k] }))} value={tab} onChange={setTab} />
+        {[tab].map((kind) => {
           const rows = rules.data!.filter((r) => r.kind === kind)
           const hasDefault = rows.some((r) => !r.categoryCode && !r.subCategoryCode && !r.routingCode)
+          const addButton = canEdit && (
+            <Button size="sm" variant="outline" onClick={() => setAdding({ kind })}>
+              <Plus /> Add a cell
+            </Button>
+          )
           return (
             <Group
               key={kind}
-              title={KIND_TITLE[kind]}
-              hint={hasDefault ? "A default is set, so every brand gets a template." : "No default yet: brands that match no cell get no template. Add a default (leave category empty)."}
-              action={
-                canEdit && (
-                  <Button size="sm" variant="outline" onClick={() => setAdding({ kind })}>
-                    <Plus /> Add a cell
-                  </Button>
-                )
-              }
+              hint={rows.length ? (hasDefault ? "A default is set, so every brand gets a template." : "No default yet: brands that match no cell get no template. Add a default (leave category empty).") : undefined}
+              action={rows.length ? addButton : undefined}
             >
               {rows.length === 0 ? (
-                <p className="rounded-lg border border-dashed px-4 py-3 text-muted-foreground">Nothing set yet.</p>
+                <EmptyState action={addButton || undefined}>Nothing set yet.</EmptyState>
               ) : (
                 <div className="overflow-hidden rounded-lg border">
                   <div className="grid grid-cols-[1fr_1fr_0.8fr_1.4fr_auto] gap-3 border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">
@@ -79,8 +82,18 @@ export function TemplateMatrixSection() {
                   <ul className="divide-y">
                     {rows.map((r) => (
                       <li key={r.id} className="grid grid-cols-[1fr_1fr_0.8fr_1.4fr_auto] items-center gap-3 px-4 py-2">
-                        <span>{label("category", r.categoryCode) ?? <Chip tone={TONES.BLUE}>Default</Chip>}</span>
-                        <span className="text-muted-foreground">{label("sub_category", r.subCategoryCode) ?? "Any"}</span>
+                        <span>
+                          {r.categoryCode ? (
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate">{label("category", r.categoryCode)}</span>
+                            </span>
+                          ) : (
+                            <Chip tone={TONES.BLUE}>Default</Chip>
+                          )}
+                        </span>
+                        <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                          <span className="truncate">{label("sub_category", r.subCategoryCode) ?? "Any"}</span>
+                        </span>
                         <span className="text-muted-foreground">{label("routing", r.routingCode) ?? "Any"}</span>
                         <span className="flex flex-wrap items-center gap-1.5">
                           <button type="button" className="text-left font-medium hover:underline disabled:no-underline" disabled={!canEdit} onClick={() => setAdding({ kind, rule: r })}>
@@ -111,7 +124,8 @@ export function TemplateMatrixSection() {
               )}
             </Group>
           )
-        })
+        })}
+        </>
       )}
       {adding && lists && templates.data && (
         <CellDialog
@@ -147,7 +161,7 @@ function CellDialog({ kind, rule, lists, templates, onClose, onSaved }: { kind: 
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-[480px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>{rule ? "Change a cell" : "Add a cell"}: {KIND_TITLE[kind].toLowerCase()}</DialogTitle>
-          <DialogDescription>Brands with this category, sub-category and lane get this template. Leave category as Default for every other brand.</DialogDescription>
+          <DialogDescription>Matching brands get this template. Default covers the rest.</DialogDescription>
         </div>
         <div className="flex flex-col gap-3 px-6 py-5">
           <Field label="Category">
@@ -164,7 +178,7 @@ function CellDialog({ kind, rule, lists, templates, onClose, onSaved }: { kind: 
             <SearchPick options={lanes} value={lane} onChange={setLane} disabled={!!rule || isDefault} aria-label="Lane" />
           </Field>
           <Field label="Template">
-            <SearchPick options={usable} value={templateId} onChange={setTemplateId} placeholder={usable.length ? "Pick a template" : "No templates yet: add one in Email templates"} aria-label="Template" />
+            <SearchPick options={usable} value={templateId} onChange={setTemplateId} placeholder={usable.length ? "Pick a template" : "No templates yet: add one in Email campaigns"} aria-label="Template" />
           </Field>
           <p className="text-xs text-muted-foreground">Only a template with an approved version can be used.</p>
         </div>

@@ -22,7 +22,7 @@ type BrandRef = { id: string; name: string; categoryCode: string | null; subCate
 export function ProductDialog(props: { open: boolean; brand: BrandRef; product?: Product; options?: RecordOptions; onClose: () => void; onSaved: (products: Product[]) => void }) {
   return (
     <Dialog open={props.open} onOpenChange={(o) => !o && props.onClose()}>
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-[600px]">{props.open && <ProductForm {...props} />}</DialogContent>
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-[750px]">{props.open && <ProductForm {...props} />}</DialogContent>
     </Dialog>
   )
 }
@@ -71,7 +71,7 @@ function ProductForm({ brand, product, options, onClose, onSaved }: { brand: Bra
     <>
       <div className="flex flex-col gap-1 border-b px-6 py-4">
         <DialogTitle>{product ? `Edit ${product.name}` : `Add a product to ${brand.name}`}</DialogTitle>
-        <DialogDescription>The name is needed{requiredSet(options, "product").size ? ", and the fields Settings → Fields makes required" : ""}. Leave the category empty to use the brand's{brandCategory ? ` (${brandCategory})` : ""}.</DialogDescription>
+        <DialogDescription>No category? It uses the brand's{brandCategory ? ` (${brandCategory})` : ""}.</DialogDescription>
       </div>
       <div className="grid grid-cols-2 gap-3 overflow-y-auto px-6 py-5">
         <Field label="Product name">

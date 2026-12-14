@@ -98,7 +98,7 @@ export function PublicFormPage() {
   )
 }
 
-function FieldInput({ field: f, value, onChange }: { field: FormField; value: Value | undefined; onChange: (v: Value) => void }) {
+export function FieldInput({ field: f, value, onChange }: { field: FormField; value: Value | undefined; onChange: (v: Value) => void }) {
   const label = (
     <span className="text-sm font-medium">
       {f.label}

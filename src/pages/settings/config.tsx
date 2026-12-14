@@ -1,5 +1,6 @@
 import { History, Pencil } from "lucide-react"
 import { useMemo, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 
 import { Field } from "@/components/common/form"
 import { Button } from "@/components/ui/button"
@@ -7,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
 import { dateTimeLabel, monthDayLabel, numberLabel } from "@/lib/format"
@@ -18,7 +20,21 @@ import { attempt, Group, LoadError, Loading, SectionCard, useBusy } from "./shar
 // Configuration: the clocks, booking emails, side lanes, quiet period, weekly batch and gate values the CRM runs
 // on. Each change is a new version with who, when and why; the earlier values stay in the history.
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+// Same look as the Settings sidebar: grey on hover, blue when open, the label nudges right on hover.
+const GROUP_TAB =
+  "group/config-tab h-9 w-full flex-none justify-between! gap-2 rounded-md px-3 text-sm transition-colors duration-150 after:hidden hover:bg-muted! hover:text-foreground! data-active:bg-primary/10! data-active:font-semibold data-active:text-primary! data-active:hover:bg-primary/10! data-active:hover:text-primary! dark:data-active:bg-primary/15! dark:data-active:text-brand-700! dark:data-active:hover:bg-primary/15! dark:data-active:hover:text-brand-700!"
+
+const WEEKDAYS =["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+/** Every day number spelled out, e.g. "1-MON, 2-TUE … 7-SUN", for settings that take day numbers. */
+const DAY_KEY = WEEKDAYS.map((d, i) => `${i + 1}-${d.slice(0, 3).toUpperCase()}`).join(", ")
+
+// The backend describes day numbers as "1 = Monday … 7 = Sunday". On screen, list every day instead.
+// Display only: the setting itself is unchanged.
+function describe(c: { key: string; unit?: string | null; description: string }) {
+  if (c.unit === "weekday") return DAY_KEY
+  if (c.key === "company.work_days") return `${DAY_KEY}. Separate days with commas.`
+  return c.description
+}
 
 function display(c: ConfigItem) {
   if (c.value === null) return "Not set"
@@ -41,23 +57,47 @@ export function ConfigSection() {
     return [...out.entries()]
   }, [config.data])
 
+  // The open group lives in the address (?group=), like the Settings section, so a refresh keeps it.
+  const [params, setParams] = useSearchParams()
+  const current = groups.find(([g]) => g === params.get("group"))?.[0] ?? groups[0]?.[0] ?? ""
+  const pickGroup = (group: string) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p)
+        next.set("group", group)
+        return next
+      },
+      { replace: true },
+    )
+
   const replace = (c: ConfigItem) => config.setData((cur) => cur?.map((x) => (x.key === c.key ? c : x)))
 
   return (
-    <SectionCard value="config" title="Configuration" description="The clocks, dates and limits the CRM runs on. Every change is kept as a new version." canEdit={canEdit} lock={false}>
+    <SectionCard value="config" title="Configuration" description="The clocks, dates and limits the CRM runs on." canEdit={canEdit} lock={false}>
       {config.error ? (
         <LoadError message={config.error} retry={config.reload} />
       ) : config.loading && !config.data ? (
         <Loading />
-      ) : (
-        groups.map(([group, items]) => (
-          <Group key={group} title={group}>
+      ) : groups.length ? (
+        // One group at a time: the groups as vertical tabs on the left, the chosen group's values on the right.
+        <Tabs orientation="vertical" value={current} onValueChange={pickGroup} className="flex-1 items-start gap-6">
+          <div className="-my-5 w-44 shrink-0 self-stretch border-r py-5 pr-3">
+          <TabsList variant="line" aria-label="Configuration groups" className="sticky top-30 w-full items-stretch gap-0.5 p-0">
+            {groups.map(([group]) => (
+              <TabsTrigger key={group} value={group} className={GROUP_TAB}>
+                <span className="truncate transition-transform duration-150 ease-out group-hover/config-tab:translate-x-0.5 group-data-active/config-tab:translate-x-0 motion-reduce:transition-none motion-reduce:group-hover/config-tab:translate-x-0">{group}</span>              </TabsTrigger>
+            ))}
+          </TabsList>
+          </div>
+          {groups.map(([group, items]) => (
+          <TabsContent key={group} value={group} className="min-w-0 flex-1">
+          <Group title={group}>
             <ul className="divide-y rounded-lg border">
               {items.map((c) => (
                 <li key={c.key} className="grid grid-cols-[minmax(0,1fr)_200px_auto] items-center gap-4 px-4 py-2.5">
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">{c.label}</span>
-                    <span className="text-xs text-muted-foreground">{c.description}</span>
+                    <span className="text-xs text-muted-foreground">{describe(c)}</span>
                   </span>
                   <span className="flex flex-col">
                     <span className="font-medium tabular-nums">{display(c)}</span>
@@ -73,8 +113,10 @@ export function ConfigSection() {
               ))}
             </ul>
           </Group>
-        ))
-      )}
+          </TabsContent>
+          ))}
+        </Tabs>
+      ) : null}
       <HistoryDialog item={history} onClose={() => setHistory(null)} />
     </SectionCard>
   )
@@ -164,7 +206,7 @@ function HistoryDialog({ item, onClose }: { item: ConfigItem | null; onClose: ()
     <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-[560px]">
         <DialogTitle>{item?.label}</DialogTitle>
-        <DialogDescription>Every value it has had, newest first. Nothing here can be changed.</DialogDescription>
+        <DialogDescription>Past values, newest first.</DialogDescription>
         {history.loading ? (
           <Loading />
         ) : history.error ? (

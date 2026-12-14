@@ -2,7 +2,7 @@ import { ArrowLeft, CalendarCheck, Clock, Globe, Video } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useParams, useSearchParams } from "react-router-dom"
 
-import { LogoMark } from "@/components/brand/logo"
+import { BrandLogo } from "@/components/brand/logo"
 import { Field } from "@/components/common/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -22,8 +22,8 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-muted/40 px-4 py-10">
       <div className="mx-auto w-full max-w-[880px]">
         <div className="overflow-hidden rounded-2xl border bg-card shadow-xs">{children}</div>
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-          <LogoMark className="size-4" /> Asia Trade Management
+        <p className="mt-4 flex items-center justify-center">
+          <BrandLogo />
         </p>
       </div>
     </div>

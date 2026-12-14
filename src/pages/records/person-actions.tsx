@@ -83,7 +83,7 @@ export function PersonActions({
               <ArchivePanel
                 what={name}
                 reasons={options?.lists.archive_reason ?? []}
-                note="They disappear from lists and outreach; their history and brand links are kept. You can restore them any time."
+                note="Hidden from lists and outreach. You can restore them later."
                 close={close}
                 onConfirm={async (reasonCode, reason) => {
                   if (await attempt(() => api.post(`/records/people/${person.id}/archive`, { reasonCode, reason }), `${name} archived.`)) onChanged()

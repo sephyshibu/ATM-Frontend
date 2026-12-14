@@ -76,7 +76,7 @@ export function UsersSection() {
     <SectionCard
       value="users"
       title="Users & sign-in"
-      description="Everyone who can sign in, the roles they hold, and where their invite stands. Sign-in is with Google."
+      description="Everyone who can sign in, and their roles."
       canEdit={canEdit}
       toolbar={<ListToolbar toolbar={toolbar} />}
       action={
@@ -283,7 +283,7 @@ function PersonForm({ user, roles, onClose, onSaved }: { user?: User; roles: Rol
     <>
       <div className="flex flex-col gap-1 border-b px-6 py-4">
         <DialogTitle>{isNew ? "Invite someone" : `Edit ${user.name}`}</DialogTitle>
-        <DialogDescription>{isNew ? "They get an email with a link, then sign in with the Google account for this email." : "Their details and the roles they hold. Each change is kept in the change log."}</DialogDescription>
+        <DialogDescription>{isNew ? "They'll get an invite email." : "Their details and roles."}</DialogDescription>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
         <div className="grid grid-cols-2 gap-3">
@@ -338,7 +338,7 @@ function InviteLinkDialog({ link, onClose }: { link: { name: string; email: stri
     <Dialog open={!!link} onOpenChange={(o) => !o && (onClose(), setCopied(false))}>
       <DialogContent className="sm:max-w-[520px]">
         <DialogTitle>Invite ready for {link?.name}</DialogTitle>
-        <DialogDescription>Emails are only logged on this server (MAIL_TRANSPORT=log), so nothing was sent. Pass this link to {link?.email} yourself. It's also in the server's console.</DialogDescription>
+        <DialogDescription>No email was sent. Share this link with {link?.email}.</DialogDescription>
         <div className="flex items-center gap-2">
           <Input readOnly value={link?.url ?? ""} className="h-8 font-mono text-xs" onFocus={(e) => e.target.select()} />
           <Button

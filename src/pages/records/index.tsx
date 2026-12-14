@@ -27,7 +27,7 @@ export function RecordsPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-0.5">
         <h1 className="text-xl font-semibold tracking-[-0.01em]">Records</h1>
-        <p className="text-sm text-muted-foreground">Brands, the organisations (legal entities) that own them and the people there. Nothing is ever deleted: archived records can be restored.</p>
+        <p className="text-sm text-muted-foreground">Brands, the organisations behind them, and their people.</p>
       </div>
       <Tabs value={current} onValueChange={(tab) => setParams({ tab }, { replace: true })} className="gap-4">
         <TabsList variant="line">

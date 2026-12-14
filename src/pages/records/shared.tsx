@@ -1,8 +1,10 @@
-import { CircleAlert, CircleCheck } from "lucide-react"
+import { CircleAlert, CircleCheck, Search, X } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { EmptyState } from "@/components/common/empty-state"
 import { Textarea } from "@/components/ui/textarea"
 import { dateTimeLabel } from "@/lib/format"
 import type { AuditEntry, ListOption, Person } from "@/lib/types"
@@ -10,11 +12,17 @@ import { cn } from "@/lib/utils"
 
 // Pieces the Records screens share: a titled card, a label/value row, the archive form, the history list.
 
-export function Card({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+/** `count`: shown after the title in a small, quiet circle. */
+export function Card({ title, count, action, children, className }: { title: string; count?: number; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={cn("overflow-hidden rounded-xl border bg-card shadow-xs", className)}>
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          {title}
+          {count !== undefined && (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium text-muted-foreground tabular-nums">{count}</span>
+          )}
+        </h2>
         {action}
       </div>
       <div className="p-4">{children}</div>
@@ -22,12 +30,15 @@ export function Card({ title, action, children, className }: { title: string; ac
   )
 }
 
-/** Label on the left, value on the right; a dash when empty. */
-export function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** Label on the left (with an optional icon), value on the right; a dash when empty. */
+export function Row({ label, icon: Icon, children }: { label: string; icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>; children: React.ReactNode }) {
   const empty = children === null || children === undefined || children === "" || (Array.isArray(children) && !children.length)
   return (
     <div className="grid grid-cols-[150px_minmax(0,1fr)] gap-3 py-1.5">
-      <dt className="text-muted-foreground">{label}</dt>
+      <dt className="flex items-start gap-2 text-muted-foreground">
+        {Icon && <Icon aria-hidden className="mt-0.5 size-4 shrink-0 opacity-80" />}
+        <span className="min-w-0">{label}</span>
+      </dt>
       <dd className="min-w-0 break-words">{empty ? <span className="text-muted-foreground">—</span> : children}</dd>
     </div>
   )
@@ -109,7 +120,7 @@ export function ArchivePanel({ what, reasons, note, onConfirm, close }: { what: 
 
 /** A record's history from the change log, newest first. */
 export function HistoryList({ entries }: { entries: AuditEntry[] }) {
-  if (!entries.length) return <p className="text-muted-foreground">Nothing yet.</p>
+  if (!entries.length) return <EmptyState size="sm" bordered={false}>Nothing yet.</EmptyState>
   return (
     <ol className="flex flex-col">
       {entries.map((e) => (
@@ -149,5 +160,62 @@ export function Table({ columns, head, children }: { columns: string; head: stri
 }
 
 export function EmptyList({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-lg border border-dashed bg-card px-4 py-10 text-center text-muted-foreground">{children}</p>
+  return <EmptyState className="bg-card py-10">{children}</EmptyState>
+}
+
+// ---------------------------------------------------------------- Long lists in a card
+
+/** How many rows a card shows before "Show more". */
+export const PAGE_SIZE = 10
+
+/** A card list's search and "Show more" state. Only the screen filters: nothing is sent to the server. */
+export function useListPaging() {
+  const [query, setQueryState] = useState("")
+  const [limit, setLimit] = useState(PAGE_SIZE)
+  return {
+    query,
+    setQuery: (v: string) => {
+      setQueryState(v)
+      setLimit(PAGE_SIZE)
+    },
+    more: () => setLimit((n) => n + PAGE_SIZE),
+    reset: () => setLimit(PAGE_SIZE),
+    /** The items that match the search, and the first `limit` of them to show. */
+    apply<T>(items: T[], match: (item: T, q: string) => boolean) {
+      const q = query.trim().toLowerCase()
+      const filtered = q ? items.filter((it) => match(it, q)) : items
+      return { filtered, visible: filtered.slice(0, limit), left: Math.max(0, filtered.length - limit), searching: !!q }
+    },
+  }
+}
+
+/** True when any of the values contains the (lower-case) search. */
+export function matches(q: string, ...values: (string | null | undefined | false)[]) {
+  return values.some((v) => v && v.toLowerCase().includes(q))
+}
+
+export function CardSearch({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="relative mb-3">
+      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="h-8 pr-8 pl-8" />
+      {value && (
+        <button type="button" aria-label="Clear search" onClick={() => onChange("")} className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** "Show more" under a card list, adding the next ten. Nothing when everything is shown. */
+export function ShowMore({ left, onMore }: { left: number; onMore: () => void }) {
+  if (left <= 0) return null
+  return (
+    <div className="mt-3 flex justify-center">
+      <Button variant="outline" size="sm" onClick={onMore}>
+        Show more ({Math.min(PAGE_SIZE, left)} of {left} left)
+      </Button>
+    </div>
+  )
 }

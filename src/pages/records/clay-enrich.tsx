@@ -58,7 +58,7 @@ export function EnrichDialog({ brands, onClose }: { brands: BrandPick[]; onClose
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>Enrich with Clay</DialogTitle>
           <DialogDescription>
-            Clay looks each brand up by its website. Results wait on each brand until you verify them; nothing is added or changed before that.
+            Clay looks up each brand by website. Nothing changes until you verify the results.
           </DialogDescription>
         </div>
         <div className="flex flex-col gap-4 overflow-y-auto px-6 py-5 text-sm">

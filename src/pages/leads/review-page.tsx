@@ -114,7 +114,7 @@ export function ReviewPage() {
       <div className="flex flex-col gap-0.5">
         <h1 className="text-xl font-semibold tracking-[-0.01em]">Review & launch</h1>
         <p className="text-sm text-muted-foreground">
-          Brands at Target wait here before anything is sent. Read each brand's emails, switch the template or add an email if needed, pick the launch date and approve. The first email goes on the launch date.
+          Check each brand's emails and approve before launch.
         </p>
       </div>
 

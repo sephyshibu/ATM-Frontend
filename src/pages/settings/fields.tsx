@@ -2,6 +2,7 @@ import { Archive, ArchiveRestore, Lock, Pencil, Plus } from "lucide-react"
 import { Link } from "react-router-dom"
 import { useState } from "react"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { Field } from "@/components/common/form"
 import { MoreMenu } from "@/components/common/more-menu"
@@ -17,7 +18,7 @@ import { useSession } from "@/lib/session"
 import type { BuiltInField, CustomField, FieldType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-import { attempt, LoadError, Loading, SectionCard, useBusy } from "./shared"
+import { attempt, LoadError, Loading, SectionCard, SubTabs, useBusy } from "./shared"
 
 // Fields: the built-in fields of each record (whose Required can be switched, except the few the system needs), and extra fields (e.g. "Shelf life (months)", "Halal certified"). They show on the
 // brand and product forms and pages, and imports can map columns to them. A field's type is fixed once made;
@@ -56,7 +57,7 @@ export function FieldsSection() {
     <SectionCard
       value="fields"
       title="Fields"
-      description="Every field of organisations, brands, products and people: the built-in ones, and the ones you add. Your fields appear on the forms and pages, and Excel imports can map columns to them."
+      description="The fields on organisations, brands, products and people."
       canEdit={canEdit}
       lock={false}
       action={
@@ -65,13 +66,8 @@ export function FieldsSection() {
         </Button>
       }
     >
-      <div className="flex gap-1">
-        {ENTITIES.map(({ key: e, label }) => (
-          <button key={e} type="button" onClick={() => setEntity(e)} className={cn("rounded-md px-3 py-1.5 text-sm", entity === e ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted")}>
-            {label} ({(builtIn.data?.[e].length ?? 0) + (fields.data ?? []).filter((f) => f.entityType === e && !f.retiredAt).length})
-          </button>
-        ))}
-      </div>
+      {/* A plain horizontal tab bar: the active tab's underline sits on the bar's bottom border. */}
+      <SubTabs label="Which record's fields" items={ENTITIES.map(({ key, label }) => ({ value: key, label }))} value={entity} onChange={setEntity} />
       {builtIn.error ? (
         <LoadError message={builtIn.error} retry={builtIn.reload} />
       ) : builtIn.data ? (
@@ -83,7 +79,7 @@ export function FieldsSection() {
       ) : !fields.data ? (
         <Loading />
       ) : !list.length ? (
-        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-muted-foreground">No fields of your own yet. Use Add field for anything the built-in fields don’t cover, e.g. shelf life or halal certified.</p>
+        <EmptyState>No fields of your own yet. Use Add field for anything the built-in fields don’t cover, e.g. shelf life or halal certified.</EmptyState>
       ) : (
         <div className="overflow-hidden rounded-lg border">
           <div className={cn(ROW, "border-b bg-muted/40 py-2 text-xs font-medium text-muted-foreground")}>
@@ -178,7 +174,7 @@ function FieldForm({ field, entity, onClose, onSaved }: { field?: CustomField; e
     <>
       <div className="flex flex-col gap-1 border-b px-6 py-4">
         <DialogTitle>{field ? `Edit ${field.label}` : `Add a ${forWhat} field`}</DialogTitle>
-        <DialogDescription>{field ? "The type can't change once a field is made, so saved values keep their meaning." : `It will show on every ${forWhat}'s form and page${forWhat === "person" ? "" : ", and Excel imports can map a column to it"}.`}</DialogDescription>
+        <DialogDescription>{field ? "The type can't be changed." : `Shows on every ${forWhat}. The type can't change later.`}</DialogDescription>
       </div>
       <div className="flex flex-col gap-3 px-6 py-5">
         <Field label="Name">

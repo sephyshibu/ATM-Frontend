@@ -1,6 +1,7 @@
 import { useState } from "react"
 
 import { Field } from "@/components/common/form"
+import { LimitedTextarea } from "@/components/common/limited-textarea"
 import { SearchPick } from "@/components/common/search-pick"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -19,10 +20,13 @@ import { TagPick } from "./tags"
 // its own is registered as its own organisation). It can sit inside a bigger parent group (another organisation), has a registered legal name for agreements and invoices, and can be
 // excluded: nobody approaches it or its brands. Turning the exclusion on or off needs a reason.
 
+// Kept short on purpose. The backend accepts up to 5,000 (records.dto.ts): never set this above that.
+const NOTES_MAX = 150
+
 export function OrganisationDialog({ open, org, options, onClose, onSaved }: { open: boolean; org?: Organisation; options?: RecordOptions; onClose: () => void; onSaved: (o: OrganisationDetail) => void }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-[600px]">{open && <OrganisationForm org={org} options={options} onClose={onClose} onSaved={onSaved} />}</DialogContent>
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-[750px]">{open && <OrganisationForm org={org} options={options} onClose={onClose} onSaved={onSaved} />}</DialogContent>
     </Dialog>
   )
 }
@@ -44,7 +48,7 @@ function OrganisationForm({ org, options, onClose, onSaved }: { org?: Organisati
   const [why, setWhy] = useState("")
   const [tried, setTried] = useState(false)
   const [busy, run] = useBusy()
-  const countries = (options?.countries ?? []).map((c) => ({ value: c, label: countryName(c), hint: c })).sort((a, b) => a.label.localeCompare(b.label))
+  const countries = (options?.countries ?? []).map((c) => ({ value: c, label: countryName(c), hint: c, flag: c })).sort((a, b) => a.label.localeCompare(b.label))
   const groups = (all.data ?? []).filter((o) => !o.archived && o.id !== org?.id).map((o) => ({ value: o.id, label: o.name, hint: o.domain ?? undefined }))
   const exclusionChanged = excluded !== (org?.excluded ?? false)
 
@@ -75,7 +79,7 @@ function OrganisationForm({ org, options, onClose, onSaved }: { org?: Organisati
     <>
       <div className="flex flex-col gap-1 border-b px-6 py-4">
         <DialogTitle>{org ? `Edit ${org.name}` : "Add an organisation"}</DialogTitle>
-        <DialogDescription>The legal entity ATM signs with. Its brands, and the people who work there, sit under it.</DialogDescription>
+        <DialogDescription>The company ATM signs with. Its brands and people sit under it.</DialogDescription>
       </div>
       <div className="grid grid-cols-2 gap-3 overflow-y-auto px-6 py-5">
         <Field label="Organisation name">
@@ -102,7 +106,7 @@ function OrganisationForm({ org, options, onClose, onSaved }: { org?: Organisati
         </Field>
         <CustomFieldInputs fields={customFields} values={custom} onChange={setCustom} tried={tried} />
         <Field label="Notes" className="col-span-2">
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-16 text-foreground" />
+          <LimitedTextarea value={notes} max={NOTES_MAX} onChange={(e) => setNotes(e.target.value)} className="min-h-16 text-foreground" />
         </Field>
 
         <div className={`col-span-2 flex flex-col gap-2 rounded-lg border p-3 ${excluded ? "border-destructive/30 bg-destructive/5" : ""}`}>

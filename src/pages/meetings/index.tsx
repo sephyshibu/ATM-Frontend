@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, CalendarCheck, CalendarPlus, Copy, ExternalLink, Li
 import { useEffect, useState } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { Field } from "@/components/common/form"
 import { NotePanel } from "@/components/common/panels"
@@ -67,7 +68,7 @@ export function MeetingsPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-0.5">
         <h1 className="text-lg font-semibold tracking-[-0.01em]">Meetings</h1>
-        <p className="text-muted-foreground">Your booking pages, the calls booked through them, and your Google Calendar.</p>
+        <p className="text-muted-foreground">Your booking pages and the calls booked through them.</p>
       </div>
       <CalendarCard />
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
@@ -148,7 +149,7 @@ function Bookings() {
       ) : !list.data ? (
         <Loading />
       ) : list.data.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-muted-foreground">{when2 === "upcoming" ? "No upcoming bookings. Share a booking page link to get some." : "Nothing here."}</p>
+        <EmptyState>{when2 === "upcoming" ? "No upcoming bookings. Share a booking page link to get some." : "Nothing here."}</EmptyState>
       ) : (
         <ul className="divide-y overflow-hidden rounded-xl border bg-card">
           {list.data.map((b) => (
@@ -263,7 +264,7 @@ function BookingPages() {
       ) : !list.data ? (
         <Loading />
       ) : list.data.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-muted-foreground">No booking pages yet. Make one, then share its link (for example in the booking emails).</p>
+        <EmptyState>No booking pages yet. Make one, then share its link (for example in the booking emails).</EmptyState>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {list.data.map((et) => (
@@ -386,7 +387,7 @@ function EventTypeEditor({ et, onClose, onSaved }: { et: EventTypeView | null; o
       <DialogContent className="flex max-h-[92vh] flex-col gap-0 p-0 sm:max-w-[900px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>{et ? `Edit ${et.name}` : "New booking page"}</DialogTitle>
-          <DialogDescription>People with the link pick a day and time in the next {days || "…"} days within your hours, then fill in the form below.</DialogDescription>
+          <DialogDescription>People pick a time in the next {days || "…"} days, then fill in the form.</DialogDescription>
         </div>
         <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-5 lg:grid-cols-2">
           <div className="flex flex-col gap-3">

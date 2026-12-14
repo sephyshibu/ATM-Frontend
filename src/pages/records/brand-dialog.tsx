@@ -3,13 +3,13 @@ import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 
 import { Field } from "@/components/common/form"
+import { LimitedTextarea } from "@/components/common/limited-textarea"
 import { MultiPick, SearchPick } from "@/components/common/search-pick"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
-import { countryName, missingBuiltIn, requiredSet } from "@/lib/records"
+import { countryName, missingBuiltIn, requiredSet, ASIAN_COUNTRIES } from "@/lib/records"
 import type { Brand, BrandCheck, BrandDetail, Organisation, RecordOptions, TagRef } from "@/lib/types"
 
 import { attempt, useBusy } from "../settings/shared"
@@ -30,6 +30,9 @@ function usdInput(raw: string) {
 }
 
 const NEW = "__new__"
+// Kept short on purpose. The backend accepts up to 5,000 (records.dto.ts): never set this above that.
+// Clay and imports can still bring in longer text; the form then shows how much to cut.
+const ABOUT_MAX = 150
 
 export type BrandPrefill = { name?: string | null; domain?: string | null; organisationName?: string | null }
 
@@ -90,10 +93,12 @@ function BrandForm({ brand, organisationId, options, prefill, onClose, onSaved }
   const check = useDuplicateCheck(domain, name, brand?.id, orgId && orgId !== NEW ? orgId : undefined)
 
   const pick = (list: keyof RecordOptions["lists"], keep?: string | null) => (options?.lists[list] ?? []).filter((o) => !o.retired || o.code === keep).map((o) => ({ value: o.code, label: o.label + (o.retired ? " (retired)" : "") }))
-  const countries = useMemo(() => (options?.countries ?? []).map((c) => ({ value: c, label: countryName(c), hint: c })).sort((a, b) => a.label.localeCompare(b.label)), [options])
+  const countries = useMemo(() => (options?.countries ?? []).map((c) => ({ value: c, label: countryName(c), hint: c, flag: c })).sort((a, b) => a.label.localeCompare(b.label)), [options])
   const subs = (options?.lists.sub_category ?? []).filter((o) => o.parentCode === categoryCode && (!o.retired || o.code === brand?.subCategoryCode)).map((o) => ({ value: o.code, label: o.label }))
-  const orgOptions = [...(orgs.data ?? []).filter((o) => !o.archived).map((o) => ({ value: o.id, label: o.name, hint: o.domain ?? undefined })), ...(orgId === NEW ? [{ value: NEW, label: `New: ${newOrg.name}` }] : [])]
-  const owners = (options?.owners ?? []).map((u) => ({ value: u.id, label: u.name, hint: u.email }))
+  const orgOptions = [...(orgs.data ?? []).filter((o) => !o.archived).map((o) => ({ value: o.id, label: o.name, hint: o.domain ?? undefined })), ...(orgId === NEW ? [{ value: NEW, label: `New: ${newOrg.name.trim() || "organisation"}` }] : [])]
+  // Only Asian countries, plus any non-Asian market a brand already has saved, so it still shows and can be removed.
+  const asianCountries = countries.filter((c) => ASIAN_COUNTRIES.has(c.value) || markets.includes(c.value))
+  const owners = (options?.owners ?? []).map((u) => ({ value: u.id, label: u.name }))
 
   const revenueNumber = usdInput(revenue)
   const revenueMaxNumber = usdInput(revenueMax)
@@ -181,7 +186,7 @@ function BrandForm({ brand, organisationId, options, prefill, onClose, onSaved }
     <>
       <div className="flex flex-col gap-1 border-b px-6 py-4">
         <DialogTitle>{brand ? `Edit ${brand.name}` : "Add a brand"}</DialogTitle>
-        <DialogDescription>Fields marked * are needed (Settings → Fields decides which). The rest can be filled in later.</DialogDescription>
+        <DialogDescription>Fields marked * are required. The rest can wait.</DialogDescription>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
         <div className="grid grid-cols-2 gap-3">
@@ -241,6 +246,7 @@ function BrandForm({ brand, organisationId, options, prefill, onClose, onSaved }
                     }
               }
               createLabel={(t) => `Add the new organisation "${t}"`}
+              addLabel="Add a new organisation"
               required
               aria-label="Organisation"
             />
@@ -320,15 +326,15 @@ function BrandForm({ brand, organisationId, options, prefill, onClose, onSaved }
             <Input inputMode="numeric" value={revenueYear} onChange={(e) => setYear(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="e.g. 2025" className="h-8 text-foreground tabular-nums" />
           </Field>
           <Field label="Asian markets already live" className="col-span-2">
-            <MultiPick options={countries} values={markets} onChange={setMarkets} placeholder="None yet" aria-label="Asian markets already live" />
+            <MultiPick options={asianCountries} values={markets} onChange={setMarkets} placeholder="None yet" aria-label="Asian markets already live" />
           </Field>
           <Field label="Tier">
             <SearchPick options={pick("tier", brand?.tierCode)} value={tierCode} onChange={setTier} aria-label="Tier" />
           </Field>
-          <Field label="Owner at ATM">
+          <Field label="Owner at ATM" className="col-span-3">
             <SearchPick options={owners} value={ownerId} onChange={setOwner} aria-label="Owner" />
           </Field>
-          <Field label="LinkedIn page" className="col-span-2">
+          <Field label="LinkedIn page" className="col-span-3">
             <Input value={linkedinUrl} onChange={(e) => setLinkedin(e.target.value)} placeholder="linkedin.com/company/…" className="h-8 text-foreground" />
           </Field>
           <Field label="Tags" className="col-span-3">
@@ -336,7 +342,7 @@ function BrandForm({ brand, organisationId, options, prefill, onClose, onSaved }
           </Field>
           <CustomFieldInputs fields={customFields} values={custom} onChange={setCustom} tried={tried} />
           <Field label="About the brand" className="col-span-3">
-            <Textarea value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-16 text-foreground" />
+            <LimitedTextarea value={description} max={ABOUT_MAX} onChange={(e) => setDescription(e.target.value)} className="min-h-16 text-foreground" />
           </Field>
         </div>
         {tried && error && <p className="text-xs text-destructive">{error}</p>}

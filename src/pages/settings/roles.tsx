@@ -1,6 +1,8 @@
-import { Archive, ArchiveRestore, Copy, Eye, Info, Pencil } from "lucide-react"
+import { Archive, ArchiveRestore, ChevronDown, Copy, Eye, Info, Pencil } from "lucide-react"
+import { Accordion as AccordionPrimitive } from "radix-ui"
 import { useMemo, useState } from "react"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { Field } from "@/components/common/form"
 import { ListToolbar, NoMatches, useListControls } from "@/components/common/list-toolbar"
@@ -67,7 +69,7 @@ export function RolesSection() {
     <SectionCard
       value="roles"
       title="Roles & permissions"
-      description="What each role can do, and who holds it. A person can hold several roles; they add up."
+      description="What each role can do, and who holds it."
       canEdit={canEdit}
       toolbar={
         <ListToolbar toolbar={toolbar}>
@@ -127,7 +129,13 @@ export function RolesSection() {
                           {plural(r.permissionKeys.length, "permission")}
                         </span>
                       </TooltipTrigger>
-                      <TooltipContent className="max-w-72 whitespace-pre-line">{r.permissionKeys.map((k) => labels.get(k) ?? k).join("\n")}</TooltipContent>
+                      <TooltipContent className="max-w-72">
+                        <ul className="list-disc space-y-0.5 pl-4 marker:text-current/60">
+                          {r.permissionKeys.map((k) => (
+                            <li key={k}>{labels.get(k) ?? k}</li>
+                          ))}
+                        </ul>
+                      </TooltipContent>
                     </Tooltip>
                   ) : (
                     <span className="text-muted-foreground">None</span>
@@ -228,7 +236,8 @@ function RoleDialog({ draft, ...rest }: { draft: Draft | null; catalogue: Permis
 }
 
 const TAB_LIST = "h-9 w-full justify-start gap-4 border-b p-0"
-const TAB = "h-9 flex-none px-0 data-active:font-semibold"
+// The tabs fill the bar exactly and the active underline sits on the bar's bottom border (not below it).
+const TAB = "h-full flex-none px-0 data-active:font-semibold after:bottom-[-2px]!"
 
 function RoleEditor({ draft, catalogue, existing, readOnly: noRights, onClose, onSaved }: { draft: Draft; catalogue: Permission[]; existing: Role[]; readOnly: boolean; onClose: () => void; onSaved: (r: Role, isNew: boolean) => void }) {
   const role = draft.role
@@ -269,10 +278,10 @@ function RoleEditor({ draft, catalogue, existing, readOnly: noRights, onClose, o
     <>
       <div className="flex flex-col gap-1 border-b px-6 py-4">
         <DialogTitle>{isNew ? (draft.copyOf ? `Duplicate ${draft.copyOf.name}` : "New role") : readOnly ? role.name : `Edit ${role.name}`}</DialogTitle>
-        <DialogDescription>{role?.testOnly ? "Test system only: on the live system this role grants nothing." : "What its people can do. Changes apply the next time they load a page."}</DialogDescription>
+        <DialogDescription>{role?.testOnly ? "Test system only." : "What this role can do."}</DialogDescription>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3">
+        <div className="flex flex-col gap-4">
           <Field label={role?.builtIn ? "Name (built-in roles keep theirs)" : "Name"}>
             <Input value={name} disabled={readOnly || role?.builtIn} onChange={(e) => setName(e.target.value)} placeholder="e.g. Marketing assistant" aria-invalid={tried && !!error} className="h-8 text-foreground" />
           </Field>
@@ -289,23 +298,29 @@ function RoleEditor({ draft, catalogue, existing, readOnly: noRights, onClose, o
               Members{role ? ` · ${role.holders.length}` : ""}
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="permissions" className="flex flex-col gap-4">
+          {/* Each permission group is an accordion: the checkbox picks the whole group, the rest of the row opens it. */}
+          <TabsContent value="permissions">
+            <AccordionPrimitive.Root type="multiple" className="flex flex-col gap-3">
             {groups.map(([group, perms]) => {
               const on = perms.filter((p) => keys.includes(p.key)).length
               return (
-                <section key={group} className="overflow-hidden rounded-lg border">
-                  <label className={cn("flex items-center gap-3 border-b bg-muted/40 px-3 py-2", !readOnly && "cursor-pointer")}>
+                <AccordionPrimitive.Item key={group} value={group} className="overflow-hidden rounded-lg border">
+                  <AccordionPrimitive.Header className="group/perm-head flex items-center gap-3 bg-muted/40 pl-3 transition-colors hover:bg-muted/70">
                     <Checkbox
                       checked={on === perms.length ? true : on ? "indeterminate" : false}
                       disabled={readOnly}
                       aria-label={`All of ${group}`}
                       onCheckedChange={(v) => setKeys((cur) => (v === true ? [...new Set([...cur, ...perms.map((p) => p.key)])] : cur.filter((k) => !perms.some((p) => p.key === k))))}
                     />
-                    <span className="flex-1 text-xs font-semibold">{group}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {on} of {perms.length}
-                    </span>
-                  </label>
+                    <AccordionPrimitive.Trigger className="group/perm flex flex-1 cursor-pointer items-center gap-3 py-2 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset">
+                      <span className="flex-1 text-xs font-semibold">{group}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {on} of {perms.length}
+                      </span>
+                      <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/perm:rotate-180 motion-reduce:transition-none" />
+                    </AccordionPrimitive.Trigger>
+                  </AccordionPrimitive.Header>
+                  <AccordionPrimitive.Content className="overflow-hidden border-t data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down motion-reduce:animate-none">
                   <ul className="divide-y">
                     {perms.map((p) => (
                       <li key={p.key}>
@@ -319,9 +334,11 @@ function RoleEditor({ draft, catalogue, existing, readOnly: noRights, onClose, o
                       </li>
                     ))}
                   </ul>
-                </section>
+                  </AccordionPrimitive.Content>
+                </AccordionPrimitive.Item>
               )
             })}
+            </AccordionPrimitive.Root>
           </TabsContent>
           <TabsContent value="members">
             {isNew ? (
@@ -340,7 +357,7 @@ function RoleEditor({ draft, catalogue, existing, readOnly: noRights, onClose, o
                 ))}
               </ul>
             ) : (
-              <p className="text-muted-foreground">Nobody holds this role yet. Give it to people in Users & sign-in.</p>
+              <EmptyState size="sm">Nobody holds this role yet. Give it to people in Users & sign-in.</EmptyState>
             )}
           </TabsContent>
         </Tabs>

@@ -1,13 +1,13 @@
-import { ArchiveRestore, Archive, Pencil, Plus } from "lucide-react"
+import { ArchiveRestore, Archive, Pencil, Plus, Search, X } from "lucide-react"
 import { useMemo, useState } from "react"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { MoreMenu } from "@/components/common/more-menu"
 import { NotePanel } from "@/components/common/panels"
 import { TONES } from "@/components/common/tones"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
@@ -32,23 +32,34 @@ export function ListsSection() {
   const all = lists.data ?? []
   const current = all.find((l) => l.key === picked) ?? all[0]
   const parent = current?.parentListKey ? all.find((l) => l.key === current.parentListKey) : undefined
+  // Search the open list by name, code or description. Only the screen filters: nothing is sent to the server.
+  const [query, setQuery] = useState("")
+  const q = query.trim().toLowerCase()
+  const shown = useMemo(
+    () => (current && q ? { ...current, values: current.values.filter((v) => [v.label, v.code, v.description ?? ""].some((s) => s.toLowerCase().includes(q))) } : current),
+    [current, q],
+  )
+  const pick = (key: string) => {
+    setPicked(key)
+    setQuery("")
+  }
 
   return (
-    <SectionCard value="lists" title="Lists" description="The choices people pick from. Names can change; codes never do. Retired values stay on old records." canEdit={canEdit} lock={false}>
+    <SectionCard value="lists" title="Lists" description="The choices people pick from across the CRM." canEdit={canEdit} lock={false}>
       {lists.error ? (
         <LoadError message={lists.error} retry={lists.reload} />
       ) : !current ? (
         <Loading />
       ) : (
-        <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-5">
-          <nav aria-label="Lists" className="flex flex-col gap-0.5">
+        <div className="grid flex-1 grid-cols-[200px_minmax(0,1fr)] gap-5">
+          <nav aria-label="Lists" className="-my-5 flex flex-col gap-0.5 border-r py-5 pr-3">
             {all.map((l) => {
               const live = l.values.filter((v) => !v.retired).length
               return (
                 <button
                   key={l.key}
                   type="button"
-                  onClick={() => setPicked(l.key)}
+                  onClick={() => pick(l.key)}
                   className={cn("flex items-center justify-between gap-2 rounded-md px-3 py-2 text-left hover:bg-muted/60", l.key === current.key && "bg-primary/10 font-semibold text-primary hover:bg-primary/10")}
                 >
                   <span className="truncate">{l.label}</span>
@@ -58,18 +69,30 @@ export function ListsSection() {
             })}
           </nav>
           <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <h3 className="font-semibold">{current.label}</h3>
-                <p className="text-xs text-muted-foreground">{current.description}</p>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="min-w-0 truncate font-semibold">{current.label}</h3>
+              <div className="flex shrink-0 items-center gap-4">
+                <div className="relative w-56">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${current.label.toLowerCase()}`} aria-label={`Search ${current.label}`} className="h-8 pr-8 pl-8" />
+                  {query && (
+                    <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Switch checked={retired} onCheckedChange={setRetired} aria-label="Show retired values" />
+                  Show retired
+                </label>
               </div>
-              <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                <Switch checked={retired} onCheckedChange={setRetired} aria-label="Show retired values" />
-                Show retired
-              </label>
             </div>
-            <ValuesTable list={current} parent={parent} canEdit={canEdit} onChanged={lists.reload} />
-            {canEdit && <AddValue key={current.key} list={current} parent={parent} onAdded={lists.reload} />}
+            {q && !shown.values.length ? (
+              <EmptyState art="search">Nothing in {current.label.toLowerCase()} matches “{query.trim()}”.</EmptyState>
+            ) : (
+              <ValuesTable key={`table-${current.key}`} list={shown} fullList={current} parent={parent} searching={!!q} canEdit={canEdit} onChanged={lists.reload} />
+            )}
+            {canEdit && !parent && <AddValue key={`add-${current.key}`} list={current} onAdded={lists.reload} />}
           </div>
         </div>
       )}
@@ -77,31 +100,47 @@ export function ListsSection() {
   )
 }
 
-function ValuesTable({ list, parent, canEdit, onChanged }: { list: PickList; parent?: PickList; canEdit: boolean; onChanged: () => void }) {
-  // A child list (sub-categories) shows its values under each parent value (category).
+function ValuesTable({ list, fullList, parent, searching, canEdit, onChanged }: { list: PickList; fullList: PickList; parent?: PickList; searching: boolean; canEdit: boolean; onChanged: () => void }) {
+  // A child list (sub-categories) shows its values under each parent value (category), one table each.
+  // Every category gets its own Add row, so a new value lands under it without picking the category.
   const sections = useMemo(() => {
-    if (!parent) return [{ title: "", values: list.values }]
-    return parent.values.map((p) => ({ title: p.label + (p.retired ? " (retired)" : ""), values: list.values.filter((v) => v.parentId === p.id) })).filter((s) => s.values.length)
-  }, [list, parent])
+    if (!parent) return [{ title: "", owner: undefined as ListValue | undefined, values: list.values }]
+    return parent.values
+      .map((p) => ({ title: p.label + (p.retired ? " (retired)" : ""), owner: p as ListValue | undefined, values: list.values.filter((v) => v.parentId === p.id) }))
+      .filter((s) => s.values.length || (!searching && !s.owner?.retired))
+  }, [list, parent, searching])
 
-  if (!list.values.length) return <p className="rounded-lg border border-dashed px-4 py-6 text-center text-muted-foreground">Nothing in this list yet.</p>
+  if (!parent && !list.values.length) return <EmptyState>Nothing in this list yet.</EmptyState>
+  // A grouped list (sub-categories) gets one table per group, with space between them.
   return (
-    <div className="overflow-hidden rounded-lg border">
-      <div className={cn(ROW, "border-b bg-muted/40 py-2 text-xs font-medium text-muted-foreground")}>
-        <span>Name</span>
-        <span>Code</span>
-        <span>Status</span>
-        <span />
-      </div>
+    <div className="flex flex-col gap-9">
       {sections.map((s) => (
-        <div key={s.title || "all"}>
-          {s.title && <div className="border-b bg-muted/20 px-4 py-1.5 text-xs font-semibold text-muted-foreground">{s.title}</div>}
-          <ul className="divide-y border-b last:border-b-0">
-            {s.values.map((v) => (
-              <ValueRow key={v.id} value={v} listLabel={list.label} canEdit={canEdit} onChanged={onChanged} />
-            ))}
-          </ul>
-        </div>
+        <section key={s.title || "all"} className="flex flex-col gap-2">
+          {s.title && (
+            <h4 className="flex items-center gap-2 text-sm font-semibold">
+              {s.title}
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium text-muted-foreground tabular-nums">{s.values.length}</span>
+            </h4>
+          )}
+          {s.values.length > 0 ? (
+            <div className="overflow-hidden rounded-lg border">
+              <div className={cn(ROW, "border-b bg-muted/40 py-2 text-xs font-medium text-muted-foreground")}>
+                <span>Name</span>
+                <span>Code</span>
+                <span>Status</span>
+                <span />
+              </div>
+              <ul className="divide-y">
+                {s.values.map((v) => (
+                  <ValueRow key={v.id} value={v} listLabel={list.label} canEdit={canEdit} onChanged={onChanged} />
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="rounded-lg border border-dashed px-4 py-3 text-xs text-muted-foreground">Nothing under {s.owner?.label ?? "this"} yet.</p>
+          )}
+          {canEdit && s.owner && !s.owner.retired && <AddValue list={fullList} under={s.owner} onAdded={onChanged} />}
+        </section>
       ))}
     </div>
   )
@@ -188,45 +227,36 @@ function RenamePanel({ value, close, onDone }: { value: ListValue; close: () => 
   )
 }
 
-function AddValue({ list, parent, onAdded }: { list: PickList; parent?: PickList; onAdded: () => void }) {
+function AddValue({ list, under, onAdded }: { list: PickList; under?: ListValue; onAdded: () => void }) {
   const [label, setLabel] = useState("")
-  const [parentId, setParentId] = useState("")
   const [busy, run] = useBusy()
-  const parents = parent?.values.filter((v) => !v.retired) ?? []
-  const ok = !!label.trim() && (!parent || !!parentId)
+  const ok = !!label.trim()
   return (
     <form
       className="flex items-center gap-2"
       onSubmit={async (e) => {
         e.preventDefault()
         if (!ok) return
-        const r = await run(() => attempt(() => api.post(`/settings/lists/${list.key}/values`, { label: label.trim(), ...(parent ? { parentId } : {}) }), `${label.trim()} added to ${list.label}.`))
+        const where = under ? `${under.label} (${list.label})` : list.label
+        const r = await run(() => attempt(() => api.post(`/settings/lists/${list.key}/values`, { label: label.trim(), ...(under ? { parentId: under.id } : {}) }), `${label.trim()} added to ${where}.`))
         if (r) {
           setLabel("")
           onAdded()
         }
       }}
     >
-      {parent && (
-        <Select value={parentId} onValueChange={setParentId}>
-          <SelectTrigger size="sm" className="w-56 bg-card" aria-label={`Under which ${parent.label.toLowerCase()}`}>
-            <SelectValue placeholder={`Under which ${parent.label.toLowerCase().replace(/ies$/, "y").replace(/s$/, "")}…`} />
-          </SelectTrigger>
-          <SelectContent>
-            {parents.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-      <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={`Add to ${list.label.toLowerCase()}`} aria-label={`New value for ${list.label}`} className="h-8 max-w-xs" />
+      <Input
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        placeholder={under ? `Add to ${under.label}` : `Add to ${list.label.toLowerCase()}`}
+        aria-label={under ? `New value under ${under.label}` : `New value for ${list.label}`}
+        className="h-8 max-w-xs"
+      />
       <Button type="submit" size="sm" variant="outline" className="bg-card" disabled={!ok || busy}>
         <Plus />
         Add
       </Button>
-      <span className="ml-auto text-xs text-muted-foreground">{plural(list.values.filter((v) => !v.retired).length, "value")} in use</span>
+      {!under && <span className="ml-auto text-xs text-muted-foreground">{plural(list.values.filter((v) => !v.retired).length, "value")} in use</span>}
     </form>
   )
 }

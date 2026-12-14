@@ -1,6 +1,7 @@
-import { CircleAlert, CircleCheck, Download, FileSpreadsheet, Info, Plus, Save, TriangleAlert, Upload } from "lucide-react"
+import { CircleAlert, CircleCheck, Download, FileSpreadsheet, Info, Plus, RefreshCw, Save, TriangleAlert, Upload, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -207,6 +208,21 @@ function Wizard({ onClose, kind, brand, onImported }: Props) {
     }
   }
 
+  /** Forget the picked file, to choose another. */
+  const clearFile = () => {
+    setFileName("")
+    setSheets([])
+    setSheetIndex(0)
+    setHeaderRow(1)
+    setFileError("")
+    setMapping({})
+    setExtra({})
+    setValueMaps({})
+    setApplied(null)
+    picked.current = null
+    if (input.current) input.current.value = ""
+  }
+
   const missing = (targets.data ?? []).filter((t) => t.required && (mapping[t.key] ?? -1) < 0)
   const byKey = new Map((targets.data ?? []).map((t) => [t.key, t]))
 
@@ -339,11 +355,12 @@ function Wizard({ onClose, kind, brand, onImported }: Props) {
           <DialogTitle>{kind === "brands" ? "Import brands" : `Import products into ${brand?.name}`}</DialogTitle>
           <DialogDescription>
             {kind === "brands"
-              ? "Each row is a brand. Brands with the same organisation name go under one organisation; new organisations are created."
-              : "Each row is a product of this brand."}{" "}
-            Nothing is saved until the last step.
+              ? "One brand per row, grouped by organisation."
+              : "One product per row."}{" "}
+            Nothing saves until the last step.
           </DialogDescription>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <ol className="flex flex-wrap gap-1.5 text-xs">
           {steps.map((s, i) => (
             <li key={s} className={cn("flex items-center gap-1.5 rounded-full border px-2.5 py-0.5", i === at ? "border-primary/40 bg-primary/10 font-semibold text-primary" : i < at ? "text-foreground" : "text-muted-foreground")}>
@@ -351,25 +368,103 @@ function Wizard({ onClose, kind, brand, onImported }: Props) {
             </li>
           ))}
         </ol>
+        {step === "file" && (
+          <button type="button" onClick={template} disabled={!targets.data} className="flex shrink-0 items-center gap-1.5 text-xs text-primary hover:underline disabled:opacity-50">
+            <FileSpreadsheet className="size-3.5" /> Download template
+          </button>
+        )}
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {step === "file" && (
           <div className="flex flex-col gap-4">
-            <button
-              type="button"
-              onClick={() => input.current?.click()}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault()
-                void pickFile(e.dataTransfer.files[0])
-              }}
-              className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-muted/30 px-6 py-10 text-center hover:bg-muted/50"
-            >
-              <Upload className="size-6 text-muted-foreground" />
-              <span className="font-medium">{fileName ? fileName : "Choose an Excel (.xlsx) or CSV file"}</span>
-              <span className="text-xs text-muted-foreground">Or drop it here. Up to 5,000 rows and 20 MB.</span>
-            </button>
+            {fileName && sheets.length > 0 ? (
+              <div className="overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/5">
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                    <FileSpreadsheet className="size-5" />
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium" title={fileName}>
+                      {fileName}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {[plural(data.length, "row"), plural(headers.length, "column"), picked.current ? (picked.current.size < 1024 * 1024 ? `${Math.max(1, Math.round(picked.current.size / 1024))} KB` : `${(picked.current.size / 1024 / 1024).toFixed(1)} MB`) : ""].filter(Boolean).join(" · ")}
+                    </span>
+                  </div>
+                  <Button variant="outline" size="sm" className="bg-card" onClick={() => input.current?.click()}>
+                    <RefreshCw /> Replace
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" onClick={clearFile} aria-label="Remove this file" title="Remove this file">
+                    <X />
+                  </Button>
+                </div>
+                <div className="border-t border-emerald-200/70 bg-card px-4 py-3 dark:border-emerald-500/20">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs text-muted-foreground">
+                        Headings found: {headers.length} columns, {plural(data.length, "row")} under them.
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {headers.slice(0, 40).map((h, i) => (
+                          <span key={`${h}${i}`} className="rounded border bg-muted/40 px-1.5 py-px text-xs">
+                            {h}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {sheets.length > 1 && (
+                      <div className="grid grid-cols-2 gap-3">
+                        {sheets.length > 1 && (
+                        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                          Sheet
+                          <Select
+                            value={String(sheetIndex)}
+                            onValueChange={(v) => {
+                              setSheetIndex(Number(v))
+                              setHeaderRow(1)
+                              setMapping({})
+                              setExtra({})
+                              setApplied(null)
+                            }}
+                          >
+                            <SelectTrigger size="sm" className="w-full bg-card text-foreground">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {sheets.map((s, i) => (
+                                <SelectItem key={s.name} value={String(i)}>
+                                  {s.name} ({plural(Math.max(0, s.rows.length - 1), "row")})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </label>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => input.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  void pickFile(e.dataTransfer.files[0])
+                }}
+                className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 px-6 py-10 text-center transition-colors hover:border-emerald-400 hover:bg-emerald-50 focus-visible:ring-3 focus-visible:ring-emerald-500/30 focus-visible:outline-none dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/15"
+              >
+                <span className="mb-1 inline-flex size-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                  <Upload className="size-5" />
+                </span>
+                <span className="font-medium">Choose an Excel (.xlsx) or CSV file</span>
+                <span className="text-xs text-muted-foreground">Or drop it here. Up to 5,000 rows and 20 MB.</span>
+              </button>
+            )}
             <input ref={input} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => void pickFile(e.target.files?.[0] ?? undefined)} />
             {fileError && (
               <p className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
@@ -377,53 +472,6 @@ function Wizard({ onClose, kind, brand, onImported }: Props) {
                 {fileError}
               </p>
             )}
-            {sheets.length > 0 && (
-              <div className="grid grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                  Sheet
-                  <Select
-                    value={String(sheetIndex)}
-                    onValueChange={(v) => {
-                      setSheetIndex(Number(v))
-                      setHeaderRow(1)
-                      setMapping({})
-                      setExtra({})
-                      setApplied(null)
-                    }}
-                  >
-                    <SelectTrigger size="sm" className="w-full bg-card text-foreground">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {sheets.map((s, i) => (
-                        <SelectItem key={s.name} value={String(i)}>
-                          {s.name} ({plural(Math.max(0, s.rows.length - 1), "row")})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                  Column headings are on row
-                  <Input type="number" min={1} max={Math.max(1, rows.length)} value={headerRow} onChange={(e) => setHeaderRow(Math.min(Math.max(1, Number(e.target.value) || 1), Math.max(1, rows.length)))} className="h-8 text-foreground" />
-                </label>
-                <div className="col-span-2 flex flex-col gap-1">
-                  <span className="text-xs text-muted-foreground">
-                    Headings found: {headers.length} columns, {plural(data.length, "row")} under them.
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {headers.slice(0, 40).map((h, i) => (
-                      <span key={`${h}${i}`} className="rounded border bg-muted/40 px-1.5 py-px text-xs">
-                        {h}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-            <button type="button" onClick={template} disabled={!targets.data} className="flex w-fit items-center gap-1.5 text-xs text-primary hover:underline">
-              <FileSpreadsheet className="size-3.5" /> Download a template with every field
-            </button>
           </div>
         )}
 
@@ -994,7 +1042,7 @@ function CheckResults({ check, what, onDownload }: { check: ImportCheck; what: s
           {list.length > 500 && <li className="px-3 py-2 text-xs text-muted-foreground">Showing the first 500 of {list.length}. Download the file to see them all.</li>}
         </ul>
       ) : (
-        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-muted-foreground">{show === "rejected" ? `No rejected rows: every ${what.replace(/s$/, "")} is ready.` : "Nothing here."}</p>
+        <EmptyState>{show === "rejected" ? `No rejected rows: every ${what.replace(/s$/, "")} is ready.` : "Nothing here."}</EmptyState>
       )}
     </div>
   )

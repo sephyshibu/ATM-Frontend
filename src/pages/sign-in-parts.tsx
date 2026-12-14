@@ -1,7 +1,8 @@
 import { CircleAlert, Loader2 } from "lucide-react"
 import { useState } from "react"
 
-import { LogoMark } from "@/components/brand/logo"
+import signInArt from "@/assets/brand/sign-in-art.webp"
+import { BrandLogo } from "@/components/brand/logo"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { useApi } from "@/lib/api"
@@ -12,15 +13,13 @@ import type { AuthConfig } from "@/lib/types"
 
 function BrandPanel() {
   return (
-    <aside className="relative hidden overflow-hidden border-r bg-brand-50 lg:flex lg:flex-col lg:px-12 lg:py-10 dark:bg-brand-950/30">
-      <div className="relative my-auto flex max-w-[380px] flex-col gap-5">
-        <LogoMark className="size-14" />
-        <div className="flex flex-col gap-2">
-          <p className="text-2xl font-semibold tracking-[-0.02em] text-foreground">ATM CRM</p>
-          <p className="text-[15px] leading-relaxed text-muted-foreground">One brand record from first touch to a signed contract. The first module of iTradeHub.</p>
-        </div>
+    <aside className="relative my-4 ml-4 hidden overflow-hidden rounded-2xl border bg-brand-50 lg:flex lg:flex-col lg:px-12 lg:py-10 dark:bg-brand-950/30">
+      <img src={signInArt} alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
+      <BrandLogo className="relative -mt-3 -ml-4 h-16 self-start" />
+      <div className="relative mt-auto mb-16 flex max-w-[460px] flex-col gap-3">
+        <p className="text-[35px] leading-[1.12] font-semibold tracking-[-0.03em] text-balance text-foreground">Win more brands for Asia, with less chasing.</p>
+        <p className="max-w-[420px] text-lg leading-relaxed text-pretty text-muted-foreground">Research, outreach, calls and contracts in one place, so your team always knows who to talk to next.</p>
       </div>
-      <p className="relative text-xs text-muted-foreground">Invite only · sign in with your company Google account</p>
     </aside>
   )
 }
@@ -31,9 +30,8 @@ export function AuthFrame({ children }: { children: React.ReactNode }) {
       <BrandPanel />
       <div className="flex min-w-0 flex-col items-center justify-center px-4 py-12">
         <div className="w-full max-w-[380px]">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <LogoMark className="size-9" />
-            <span className="text-base font-semibold tracking-[-0.02em]">ATM</span>
+          <div className="mb-8 flex items-center lg:hidden">
+            <BrandLogo className="-ml-2.5" />
           </div>
           {children}
         </div>
@@ -85,7 +83,7 @@ export function SignInBlock({ next = "/", loginHint, error }: { next?: string; l
       ) : (
         <ErrorNote>Google sign-in isn't set up on this server yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the backend's .env and restart it.</ErrorNote>
       )}
-      {domain && <p className="text-center text-xs text-muted-foreground">Use your @{domain} account.</p>}
+      <p className="text-center text-xs text-muted-foreground">Invite only · sign in with your company Google account{domain ? ` (@${domain})` : ""}</p>
     </div>
   )
 }

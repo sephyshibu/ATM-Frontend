@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, CircleHelp, CirclePause, CirclePlay, CircleX,
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { TONES } from "@/components/common/tones"
 import { Button } from "@/components/ui/button"
@@ -132,7 +133,7 @@ export function OutreachSection() {
   const canControl = can("outreach.approve_batch")
 
   return (
-    <SectionCard value="outreach" title="Outreach (lemlist)" description="lemlist sends the emails; the CRM keeps the contacts, the wording and the journey. Each approved template version becomes one lemlist campaign, and lemlist's events move the leads." canEdit={canEdit || canControl} lock={false}>
+    <SectionCard value="outreach" title="Outreach (lemlist)" description="How the CRM sends its emails through lemlist." canEdit={canEdit || canControl} lock={false}>
       {s.error ? (
         <LoadError message={s.error} retry={s.reload} />
       ) : !d ? (
@@ -267,7 +268,7 @@ export function OutreachSection() {
 
           <Group title="Campaigns" hint={`One per approved template version. Leads: ${Object.entries(d.sends).map(([k, n]) => `${n} ${k}`).join(", ") || "none yet"}.`}>
             {d.campaigns.length === 0 ? (
-              <p className="rounded-lg border border-dashed px-4 py-3 text-muted-foreground">None yet. The first lead sent makes the first campaign.</p>
+              <EmptyState>None yet. The first lead sent makes the first campaign.</EmptyState>
             ) : (
               <ul className="divide-y overflow-hidden rounded-lg border">
                 {d.campaigns.map((c) => (
@@ -284,7 +285,7 @@ export function OutreachSection() {
 
           <Group title="Latest events from lemlist">
             {d.recentEvents.length === 0 ? (
-              <p className="rounded-lg border border-dashed px-4 py-3 text-muted-foreground">Nothing received yet.</p>
+              <EmptyState>Nothing received yet.</EmptyState>
             ) : (
               <ul className="divide-y overflow-hidden rounded-lg border text-sm">
                 {d.recentEvents.map((e) => (

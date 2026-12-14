@@ -1,6 +1,7 @@
 import { Archive, ArchiveRestore, BadgeCheck, CircleAlert, CircleX, Download, ExternalLink, FileText, History, Link2, Pencil, RefreshCw, ShieldCheck, Upload } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import { EmptyState } from "@/components/common/empty-state"
 import { Chip } from "@/components/common/chip"
 import { Field } from "@/components/common/form"
 import { MoreMenu } from "@/components/common/more-menu"
@@ -29,7 +30,7 @@ import { Card } from "./shared"
 // be verified before the brand moves to Target.
 
 const KB_TONES: Record<KbStatus, Tone> = { not_started: GREY, in_progress: AMBER, verified: GREEN, stale: ROSE }
-const KB_LABELS: Record<KbStatus, string> = { not_started: "Knowledge base not started", in_progress: "Knowledge base in progress", verified: "Knowledge base verified", stale: "Knowledge base needs a refresh" }
+export const KB_LABELS: Record<KbStatus, string> = { not_started: "Knowledge base not started", in_progress: "Knowledge base in progress", verified: "Knowledge base verified", stale: "Knowledge base needs a refresh" }
 
 export function KbChip({ status, short }: { status: KbStatus; short?: boolean }) {
   const label = short ? { not_started: "Not started", in_progress: "In progress", verified: "Verified", stale: "Needs a refresh" }[status] : KB_LABELS[status]
@@ -290,10 +291,10 @@ function FactDialog({ brandId, field: f, kb, options, onClose, onSaved }: { bran
       <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-[520px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>{c ? `Change ${f.label}` : `Enter ${f.label}`}</DialogTitle>
-          <DialogDescription>{f.help || "With its source and the date of the evidence. A second person checks it."}</DialogDescription>
+          <DialogDescription>{f.help || "Add its source and date. Someone else checks it."}</DialogDescription>
         </div>
         <div className="flex flex-col gap-3 overflow-y-auto px-6 py-5">
-          {verified && <p className="rounded-lg border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-xs text-[#b54708]">It's verified. A change needs new evidence (a different source or evidence date), and it will need checking again. The current value stays in its history.</p>}
+          {verified && <p className="rounded-lg border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-xs text-[#b54708]">Verified. Changing it needs new evidence and a new check.</p>}
           <Field label="Value">
             <ValueInput field={f} value={value} onChange={(v) => {
               setValue(v)
@@ -433,7 +434,7 @@ function RejectDialog({ field, fact, options, onClose, onSaved }: { field: FactF
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>Reject {field.label}?</DialogTitle>
           <DialogDescription>
-            {showValue(field.type, fact.value)} · {fact.source}. {fact.enteredBy} is asked to enter it again with better evidence.
+            {showValue(field.type, fact.value)} · {fact.source}. {fact.enteredBy} will be asked to redo it.
           </DialogDescription>
         </div>
         <div className="flex flex-col gap-3 px-6 py-5">
@@ -519,7 +520,7 @@ function DossiersCard({ brandId, kb, reload }: { brandId: string; kb: KnowledgeB
 
   return (
     <Card
-      title={`Dossiers (${active.length})`}
+      title="Dossiers" count={active.length}
       className={cn(dragging && "ring-2 ring-primary/40")}
       action={
         canAttach && (
@@ -579,7 +580,7 @@ function DossiersCard({ brandId, kb, reload }: { brandId: string; kb: KnowledgeB
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">No dossier yet. {canAttach ? (kb.storage.configured ? "Upload the PDF or Word file (or drop it here), or add a link." : "Add a link.") : ""}</p>
+          <EmptyState size="sm" bordered={false}>No dossier yet. {canAttach ? (kb.storage.configured ? "Upload the PDF or Word file (or drop it here), or add a link." : "Add a link.") : ""}</EmptyState>
         )}
         {canAttach && kb.storage.configured && <p className="text-xs text-muted-foreground">PDF or Word (.pdf, .docx, .doc), up to {kb.maxMb} MB. Files are stored encrypted in S3.</p>}
         {archived.length > 0 && (
@@ -810,7 +811,7 @@ function LinkDialog({ brandId, onClose, onSaved }: { brandId: string; onClose: (
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-[480px]">
         <div className="flex flex-col gap-1 border-b px-6 py-4">
           <DialogTitle>Add a dossier link</DialogTitle>
-          <DialogDescription>A Google Doc or Google Drive file, Dropbox, SharePoint, or a direct link to a PDF or Word file. Public files are copied into storage in the background. Private Google files (like the dossier drive) are kept as links that open with your own sign-in; never make a confidential file public to get a copy.</DialogDescription>
+          <DialogDescription>Google Drive, Dropbox, SharePoint, or a PDF or Word link. Private files stay as links; don't make them public.</DialogDescription>
         </div>
         <div className="flex flex-col gap-3 px-6 py-5">
           <Field label="Link">
