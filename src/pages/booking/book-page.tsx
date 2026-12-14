@@ -1,6 +1,6 @@
 import { ArrowLeft, CalendarCheck, Clock, Globe, Video } from "lucide-react"
 import { useEffect, useState } from "react"
-import { useParams } from "react-router-dom"
+import { useParams, useSearchParams } from "react-router-dom"
 
 import { LogoMark } from "@/components/brand/logo"
 import { Field } from "@/components/common/form"
@@ -34,6 +34,9 @@ const CONFERENCING = { GOOGLE_MEET: "Google Meet", CUSTOM_LINK: "Video call (lin
 
 export function BookPage() {
   const { handle = "" } = useParams()
+  // The signed brand code from a booking link in a brand's email: the booking is tied to that brand.
+  const [params] = useSearchParams()
+  const ref = params.get("ref") || undefined
   const info = useApi<PublicEventInfo>(`/public/book/${encodeURIComponent(handle)}`)
   const slots = useApi<SlotList>(`/public/book/${encodeURIComponent(handle)}/slots`)
   const [slot, setSlot] = useState<string | null>(null)
@@ -92,7 +95,7 @@ export function BookPage() {
     if (missing) return setError(`${missing.label} is required.`)
     setBusy(true)
     try {
-      const r = await api.post<{ startsAt: string; meetingUrl?: string }>(`/public/book/${encodeURIComponent(handle)}`, { name: name.trim(), email: email.trim(), start: slot, timezone: visitorZone, answers })
+      const r = await api.post<{ startsAt: string; meetingUrl?: string }>(`/public/book/${encodeURIComponent(handle)}`, { name: name.trim(), email: email.trim(), start: slot, timezone: visitorZone, answers, ref })
       setDone({ startsAt: r.startsAt, meetingUrl: r.meetingUrl })
     } catch (e) {
       const message = e instanceof Error ? e.message : "Something went wrong. Please try again."

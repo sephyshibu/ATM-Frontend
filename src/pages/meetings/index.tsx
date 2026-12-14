@@ -6,6 +6,7 @@ import { Chip } from "@/components/common/chip"
 import { Field } from "@/components/common/form"
 import { NotePanel } from "@/components/common/panels"
 import { MoreMenu } from "@/components/common/more-menu"
+import { SearchPick } from "@/components/common/search-pick"
 import { showToast } from "@/components/common/toast"
 import { TONES } from "@/components/common/tones"
 import { Button } from "@/components/ui/button"
@@ -180,15 +181,26 @@ function Bookings() {
                       {open === b.id ? "Hide answers" : "Answers"}
                     </Button>
                   )}
-                  {b.status === "confirmed" && new Date(b.startsAt) > new Date() && (
+                  {b.status === "confirmed" && (new Date(b.startsAt) > new Date() || !b.brand) && (
                     <MoreMenu
                       label={`More for ${b.inviteeName}`}
                       actions={[
+                        ...(!b.brand
+                          ? [
+                              {
+                                label: "Link to a brand",
+                                icon: Link2,
+                                panel: (close: () => void) => <LinkBrandPanel booking={b} close={close} done={() => void list.reload()} />,
+                              },
+                            ]
+                          : []),
+                        ...(new Date(b.startsAt) > new Date()
+                          ? [
                         {
                           label: "Cancel the booking",
                           icon: X,
                           destructive: true,
-                          panel: (close) => (
+                          panel: (close: () => void) => (
                             <NotePanel
                               title={`Cancel ${b.inviteeName}'s booking?`}
                               placeholder="Reason (sent to them; optional)"
@@ -201,6 +213,8 @@ function Bookings() {
                             />
                           ),
                         },
+                            ]
+                          : []),
                       ]}
                     />
                   )}
@@ -543,5 +557,40 @@ function EventTypeEditor({ et, onClose, onSaved }: { et: EventTypeView | null; o
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Ties a booking to a brand by hand (the booker used an email the CRM doesn't know); its Warm lead moves to Hot. */
+function LinkBrandPanel({ booking, close, done }: { booking: HostBooking; close: () => void; done: () => void }) {
+  const brands = useApi<{ id: string; name: string; domain?: string | null; archived?: boolean }[]>("/records/brands")
+  const [brandId, setBrandId] = useState("")
+  const [busy, setBusy] = useState(false)
+  const options = (brands.data ?? []).filter((x) => !x.archived).map((x) => ({ value: x.id, label: x.name, hint: x.domain ?? undefined }))
+  return (
+    <div className="flex w-80 flex-col gap-3 p-3">
+      <p className="text-sm font-medium">Link {booking.inviteeName}'s booking to a brand</p>
+      <p className="text-xs text-muted-foreground">{booking.inviteeEmail} isn't a contact in Records. Pick the brand they booked for; if its lead is at Warm, it moves to Hot.</p>
+      {brands.error ? <LoadError message={brands.error} retry={brands.reload} /> : !brands.data ? <Loading /> : <SearchPick options={options} value={brandId} onChange={setBrandId} placeholder="Pick a brand" aria-label="Brand" />}
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          disabled={!brandId || busy}
+          onClick={async () => {
+            setBusy(true)
+            const ok = await attempt(() => api.post(`/scheduling/bookings/${booking.id}/link`, { brandId }), "Linked to the brand.")
+            setBusy(false)
+            if (ok) {
+              close()
+              done()
+            }
+          }}
+        >
+          Link
+        </Button>
+      </div>
+    </div>
   )
 }
