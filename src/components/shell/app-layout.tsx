@@ -10,6 +10,7 @@ import { AppHeader } from "./app-header"
 /** The first area this person can open: Records, then Settings. */
 export function homeFor(me: Me | null) {
   if (me?.permissions.includes("records.view")) return "/records"
+  if (me?.permissions.includes("work.tasks")) return "/my-day"
   if (me?.permissions.includes("settings.view")) return "/settings"
   return "/no-access"
 }
@@ -27,7 +28,7 @@ export function AppLayout() {
   if (!me) return <Navigate to="/login" replace state={{ from: `${pathname}${search}` }} />
   return (
     <div className="flex min-h-screen flex-col">
-      <AppHeader me={me} area={pathname.startsWith("/leads") ? "Leads" : pathname.startsWith("/records") ? "Records" : pathname.startsWith("/meetings") ? "Meetings" : pathname.startsWith("/enquiries") ? "Enquiries" : pathname.startsWith("/settings") ? "Settings" : "ATM"} home={homeFor(me)} />
+      <AppHeader me={me} area={pathname.startsWith("/leads") ? "Leads" : pathname.startsWith("/records") ? "Records" : pathname.startsWith("/meetings") ? "Meetings" : pathname.startsWith("/enquiries") ? "Enquiries" : pathname.startsWith("/settings") ? "Settings" : pathname.startsWith("/my-day") || pathname.startsWith("/tasks") ? "My day" : "ATM"} home={homeFor(me)} />
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6">
         <Outlet />
       </main>

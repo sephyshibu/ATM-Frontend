@@ -27,9 +27,12 @@ import type { Me } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PROFILE_BANNER } from "@/components/common/profile-banner"
 
+import { NotificationBell } from "./notification-bell"
+
 // The app's header: ATM's mark with the area's name, the areas this person can open, and the account menu.
 
 const AREAS = [
+  { to: "/my-day", label: "My day", permission: "records.view", or: "work.tasks" },
   { to: "/leads", label: "Leads", permission: "records.view" },
   { to: "/review", label: "Review & launch", permission: "records.view" },
   { to: "/records", label: "Records", permission: "records.view" },
@@ -40,7 +43,7 @@ const AREAS = [
 
 function AreaNav() {
   const { can } = useSession()
-  const shown = AREAS.filter((a) => can(a.permission))
+  const shown = AREAS.filter((a) => can(a.permission) || ("or" in a && !!a.or && can(a.or)))
   if (shown.length < 2) return null
   return (
     <nav aria-label="Areas" className="flex items-center gap-1">
@@ -171,6 +174,7 @@ export function AppHeader({ me, area, home }: { me: Me; area: string; home: stri
         </Link>
         <div className="flex shrink-0 items-center gap-2">
           <AreaNav />
+          <NotificationBell />
           <UserMenu me={me} />
         </div>
       </div>

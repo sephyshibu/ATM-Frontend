@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { api, useApi } from "@/lib/api"
 import { useSession } from "@/lib/session"
@@ -59,6 +60,8 @@ type Detail = {
   matchedBy: string | null
   steps: (RenderedStep & { extra: boolean; edited?: boolean })[]
   /** When the first email goes: the start of the contact's working day in their time zone. */
+  /** When the sequence has LinkedIn steps: the LinkedIn accounts in lemlist and the one chosen for this brand. */
+  linkedin?: { hasSteps: boolean; accounts: { userId: string; name: string; email: string; problem: string | null; blocking: boolean }[]; chosen: string | null; defaultId: string | null; defaultName: string | null; error: string | null }
   sendAt: { tz: string; source: "contact" | "country" | "company"; guess: boolean; date: string; theirTime: string; companyTz: string; ours: { date: string; time: string } }
   templateSteps: number
   templateEmails: TemplateEmail[]
@@ -297,6 +300,14 @@ function ReviewDialog({ id, approver, onClose }: { id: string; approver: boolean
             </div>
 
             <SendTime s={d.data.sendAt} contact={d.data.contact?.name ?? "the contact"} saved={launch === (r.launchDate ?? d.data.defaultLaunch)} />
+
+            {d.data.linkedin?.hasSteps && (
+              <LinkedinPick
+                li={d.data.linkedin}
+                disabled={!editable || busy}
+                onPick={(userId) => run(() => attempt(() => api.post(`/outreach/releases/${id}/update`, { linkedinSenderId: userId }), "LinkedIn account saved."))}
+              />
+            )}
 
             {d.data.warnings.length > 0 && (
               <ul className="flex flex-col gap-1 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-xs text-[#b54708]">
@@ -595,6 +606,38 @@ function SendTime({ s, contact, saved }: { s: Detail["sendAt"]; contact: string;
         </p>
       )}
       <p className="text-muted-foreground">lemlist sends the later emails in the same time zone's working hours.</p>
+    </div>
+  )
+}
+
+/** Which LinkedIn account (a lemlist team member with LinkedIn connected) does this brand's LinkedIn steps. */
+function LinkedinPick({ li, disabled, onPick }: { li: NonNullable<Detail["linkedin"]>; disabled: boolean; onPick: (userId: string | null) => unknown }) {
+  const value = li.chosen ?? "__default__"
+  const chosen = li.accounts.find((a) => a.userId === (li.chosen ?? li.defaultId))
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">LinkedIn steps from</span>
+        <Select value={value} disabled={disabled} onValueChange={(v) => void onPick(v === "__default__" ? null : v)}>
+          <SelectTrigger className="h-8 w-auto min-w-64" aria-label="LinkedIn account">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__default__">Default ({li.defaultName ?? "the sender's own LinkedIn"})</SelectItem>
+            {li.accounts.map((a) => (
+              <SelectItem key={a.userId} value={a.userId}>
+                {a.name}
+                {a.email ? ` · ${a.email}` : ""}
+                {a.problem ? ` · ${a.blocking ? "not working" : "warning"}` : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {li.error && <p className="text-destructive">lemlist couldn't list the LinkedIn accounts: {li.error}</p>}
+      {!li.error && !li.accounts.length && <p className="text-muted-foreground">No one in the lemlist team has LinkedIn connected yet.</p>}
+      {chosen?.problem && <p className={chosen.blocking ? "text-destructive" : "text-[#93370d]"}>{chosen.name}'s LinkedIn: {chosen.problem}</p>}
+      <p className="text-muted-foreground">The list comes from lemlist: the team members with LinkedIn connected.</p>
     </div>
   )
 }

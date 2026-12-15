@@ -17,6 +17,9 @@ import { LeadsPage } from "@/pages/leads"
 import { ReviewPage } from "@/pages/leads/review-page"
 import { LoginPage } from "@/pages/login"
 import { MeetingsPage } from "@/pages/meetings"
+import { MyDayPage } from "@/pages/work/my-day"
+import { TaskPage } from "@/pages/work/task-page"
+import { SharedFilePage } from "@/pages/work/shared-file"
 import { NoAccessPage } from "@/pages/no-access"
 import { RecordsPage } from "@/pages/records"
 import { BrandPage } from "@/pages/records/brand-page"
@@ -32,6 +35,7 @@ const router = createBrowserRouter([
   { path: "/book/:handle", element: <BookPage /> },
   { path: "/booking/:token", element: <ManageBookingPage /> },
   { path: "/f/:slug", element: <PublicFormPage /> },
+  { path: "/files/:token", element: <SharedFilePage /> },
   {
     element: <AppLayout />,
     children: [
@@ -42,6 +46,8 @@ const router = createBrowserRouter([
       { path: "/records/brands/:id", element: <BrandPage /> },
       { path: "/records/organisations/:id", element: <OrganisationPage /> },
       { path: "/meetings", element: <MeetingsPage /> },
+      { path: "/my-day", element: <MyDayPage /> },
+      { path: "/tasks/:id", element: <TaskPage /> },
       { path: "/enquiries", element: <EnquiriesPage /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "/no-access", element: <NoAccessPage /> },

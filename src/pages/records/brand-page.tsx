@@ -1,6 +1,6 @@
 import { Archive, ArchiveRestore, ArrowLeft, Banknote, Building2, CalendarPlus, ChevronRight, ExternalLink, Globe, Info, MapPin, Network, Pencil, Plus, Star, TextCursorInput, UserPlus, UserRound } from "lucide-react"
 import { useState } from "react"
-import { Link, Navigate, useParams } from "react-router-dom"
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom"
 
 import { EmptyState } from "@/components/common/empty-state"
 import { LinkedinIcon } from "@/components/brand/linkedin-icon"
@@ -35,6 +35,7 @@ import { BrandEmails } from "./brand-emails"
 import { BrandClayCard, EnrichDialog } from "./clay-enrich"
 import { KB_LABELS, KnowledgeCard } from "./knowledge-card"
 import { TagChips } from "./tags"
+import { ConversationTab } from "../work/conversation"
 
 // One brand: its details and tags, its products, the people at its organisation who work on it (one can be the
 // main contact), its knowledge base (dossiers and facts), and its history.
@@ -44,7 +45,9 @@ export function BrandPage() {
   const { can } = useSession()
   const options = useRecordOptions()
   const brand = useApi<BrandDetail>(`/records/brands/${id}`)
-  const [tab, setTab] = useState("details")
+  // ?tab=conversation (from a notification or a task link) opens that tab.
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(params.get("tab") || "details")
   const history = useApi<AuditEntry[]>(tab === "history" ? `/records/brands/${id}/history` : null)
   const [editing, setEditing] = useState(false)
   const [addingPerson, setAddingPerson] = useState(false)
@@ -179,6 +182,7 @@ export function BrandPage() {
           <TabsTrigger value="details">Details</TabsTrigger>
           <TabsTrigger value="knowledge">Knowledge base</TabsTrigger>
           <TabsTrigger value="emails">Emails</TabsTrigger>
+          <TabsTrigger value="conversation">Conversation</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="details" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -328,6 +332,7 @@ export function BrandPage() {
         </TabsContent>
         <TabsContent value="knowledge">{tab === "knowledge" && <KnowledgeCard brandId={b.id} options={o} />}</TabsContent>
         <TabsContent value="emails">{tab === "emails" && <BrandEmails brandId={b.id} />}</TabsContent>
+        <TabsContent value="conversation">{tab === "conversation" && <ConversationTab brandId={b.id} brandName={b.name} />}</TabsContent>
         <TabsContent value="history">
           <Card title="History">{history.error ? <LoadError message={history.error} retry={history.reload} /> : history.data ? <HistoryList entries={history.data} /> : <Loading />}</Card>
           <p className="mt-2 text-xs text-muted-foreground">Changes to this brand, its products, its organisation and its people. Nothing here can be edited or removed.</p>

@@ -709,7 +709,14 @@ export type OutreachStatus = {
   campaigns: { id: string; name: string; lemlistCampaignId: string; state: string; createdAt: string }[]
   sends: Record<string, number>
   recentEvents: { id: string; type: string; label: string; email: string | null; status: string; outcome: string | null; receivedAt: string; brand: { id: string; name: string } | null }[]
+  /** The default LinkedIn account for LinkedIn steps; null: the sender's own LinkedIn. */
+  linkedinSender?: { userId: string; name: string; email: string } | null
+  /** Team members with LinkedIn connected in lemlist, with any problem lemlist reports. */
+  linkedinAccounts?: LinkedinAccount[]
+  linkedinError?: string | null
 }
+
+export type LinkedinAccount = { userId: string; name: string; email: string; problem: string | null; blocking: boolean }
 
 // ---------------------------------------------------------------- Forms
 

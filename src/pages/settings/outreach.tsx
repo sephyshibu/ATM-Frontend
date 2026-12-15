@@ -121,6 +121,59 @@ function DomainHealth() {
   )
 }
 
+/**
+ * Which LinkedIn account does LinkedIn steps (visit, invite, message) by default: one of the lemlist team members with
+ * LinkedIn connected. A review can pick another one per brand.
+ */
+function LinkedinDefault({ d, canEdit, reload }: { d: OutreachStatus; canEdit: boolean; reload: () => void }) {
+  const [busy, run] = useBusy()
+  const accounts = d.linkedinAccounts ?? []
+  const current = d.linkedinSender?.userId ?? ""
+  return (
+    <Group title="LinkedIn account" hint="Who does the LinkedIn steps (profile visit, invitation, message). The list is the lemlist team members with LinkedIn connected. Each review can pick another one for its brand.">
+      {d.linkedinError ? (
+        <p className="text-sm text-destructive">lemlist couldn't list the LinkedIn accounts: {d.linkedinError}</p>
+      ) : !accounts.length ? (
+        <p className="text-sm text-muted-foreground">No one in the lemlist team has LinkedIn connected. Connect it in lemlist (Settings → LinkedIn), then come back.</p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Select
+            value={current || "__sender__"}
+            disabled={!canEdit || busy}
+            onValueChange={async (v) => {
+              const userId = v === "__sender__" ? null : v
+              if ((userId ?? "") === current) return
+              if (await run(() => attempt(() => api.post("/outreach/linkedin-sender", { userId }), userId ? "Saved. New campaigns use this LinkedIn account." : "Saved. LinkedIn steps use the sender's own LinkedIn."))) reload()
+            }}
+          >
+            <SelectTrigger className="w-full max-w-md" aria-label="Default LinkedIn account">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__sender__">The sender's own LinkedIn{d.sender ? ` (${d.sender.name})` : ""}</SelectItem>
+              {accounts.map((a) => (
+                <SelectItem key={a.userId} value={a.userId}>
+                  {a.name}
+                  {a.email ? ` · ${a.email}` : ""}
+                  {a.problem ? ` · ${a.blocking ? "not working" : "warning"}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {accounts
+            .filter((a) => a.problem)
+            .map((a) => (
+              <p key={a.userId} className={a.blocking ? "text-xs text-destructive" : "text-xs text-[#93370d]"}>
+                {a.name}'s LinkedIn: {a.problem}
+              </p>
+            ))}
+          <p className="text-xs text-muted-foreground">Choosing an account per step needs lemlist's Email Pro plan or higher, and LinkedIn steps need the Multichannel plan.</p>
+        </div>
+      )}
+    </Group>
+  )
+}
+
 export function OutreachSection() {
   const { can } = useSession()
   const s = useApi<OutreachStatus>("/outreach/status")
@@ -218,6 +271,8 @@ export function OutreachSection() {
               </div>
             )}
           </Group>
+
+          <LinkedinDefault d={d} canEdit={canEdit} reload={s.reload} />
 
           <DomainHealth />
 
